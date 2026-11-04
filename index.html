@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>WOD Timer</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0e0e0e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="WOD Timer">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+:root{--bg:#f4f4f2;--fg:#151515;--mut:#6b6b66;--card:#fff;--bd:#d8d8d2;--acc:#e8590c;--work:#1a7f37;--rest:#b42318;--rdy:#b7791f;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root{--bg:#0e0e0e;--fg:#f2f2ee;--mut:#9a9a92;--card:#1a1a1a;--bd:#333;--acc:#ff7a30;--work:#3ddc6b;--rest:#ff6b5e;--rdy:#ffc24d}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100vh;display:flex;justify-content:center}
+main{width:100%;max-width:680px;padding:16px;display:flex;flex-direction:column;gap:14px}
+h1{font-size:18px;margin:0;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.row{display:grid;grid-template-columns:1fr 54px 54px 84px;gap:6px;align-items:center}
+.blk{display:flex;flex-direction:column;gap:6px;padding:8px;border:1px solid var(--bd);border-radius:12px}
+.act{display:flex;gap:6px;flex-wrap:wrap}
+.sm{padding:7px 10px;font-size:13px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--fg)}
+.sm:disabled{opacity:.4}
+.sm.del{color:var(--rest);margin-left:auto}
+.row.h{font-size:12px;color:var(--mut)}
+input,select{font-size:16px;padding:10px 6px;border-radius:10px;border:1px solid var(--bd);background:var(--bg);color:var(--fg);width:100%;min-width:0}
+button{font:inherit;cursor:pointer}
+.go{padding:18px;font-size:20px;font-weight:700;border:0;border-radius:14px;background:var(--acc);color:#fff}
+.ghost{padding:12px;font-size:15px;font-weight:600;border:1px solid var(--bd);border-radius:12px;background:var(--card);color:var(--fg)}
+.x{padding:8px 0;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--rest);font-weight:700}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{padding:8px 12px;border:1px solid var(--bd);border-radius:999px;background:var(--bg);color:var(--fg);font-size:13px}
+label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mut)}
+.pre{display:grid;grid-template-columns:1fr auto auto auto;gap:6px}
+#run{display:none;min-height:100vh;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:10px}
+#phase{font-size:clamp(24px,7vw,44px);font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+#time{font-size:clamp(88px,30vw,230px);font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+#round,#next,#total{color:var(--mut);font-size:clamp(16px,4vw,24px)}
+.bar{width:100%;height:12px;border-radius:6px;background:var(--bd);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:currentColor}
+.ctl{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%;margin-top:10px}
+body.running main{display:none}body.running #run{display:flex}
+.small{font-size:12px;color:var(--mut);text-align:center}
+@media (min-width:800px){main{max-width:980px}.row{grid-template-columns:1fr 84px 84px 130px}.row input,.row select{font-size:20px;padding:14px 8px}.sm{font-size:16px;padding:10px 14px}}
+</style>
+</head>
+<body>
+<main>
+<h1>Custom WOD Timer</h1>
+<div class="card">
+ <div class="small" style="text-align:left">Quick start templates</div>
+ <div class="chips" id="tpl"></div>
+</div>
+<div class="card">
+ <div class="row h"><span>Name</span><span>Min</span><span>Sec</span><span>Type</span></div>
+ <div id="blocks" style="display:flex;flex-direction:column;gap:8px"></div>
+ <div class="two"><button class="ghost" id="add">+ Add block</button><button class="ghost" id="pasteEnd">Paste at end</button></div>
+ <div class="small" id="clip" style="text-align:left"></div>
+</div>
+<div class="card two">
+ <label>Repeat whole sequence<input id="reps" type="number" inputmode="numeric" min="1" value="1"></label>
+ <label>Get ready (sec)<input id="ready" type="number" inputmode="numeric" min="0" value="10"></label>
+ <div class="small" id="sum" style="grid-column:1/-1;text-align:left"></div>
+</div>
+<div class="card">
+ <div class="small" style="text-align:left">Saved workouts (kept on this device)</div>
+ <div class="pre"><select id="saved"></select><button class="ghost" id="load">Load</button><button class="ghost" id="save">Save</button><button class="ghost" id="del">Delete</button></div>
+</div>
+<button class="go" id="start">Start</button>
+<div class="small">Works fully offline. Type: Work and Rest count down, Count up runs up to its time as a cap.</div>
+</main>
+<div id="run">
+ <div id="phase">Ready</div>
+ <div id="time">0:00</div>
+ <div class="bar" id="barw"><i id="bar"></i></div>
+ <div id="round"></div>
+ <div id="next"></div>
+ <div id="total"></div>
+ <div class="ctl"><button class="ghost" id="pause">Pause</button><button class="ghost" id="stop">End</button></div>
+</div>
+<script>
+function $(i){return document.getElementById(i)}
+var TPL={
+ "AMRAP 12":{b:[{l:"AMRAP",m:12,s:0,t:"work"}],r:1},
+ "For Time 15 cap":{b:[{l:"For Time",m:15,s:0,t:"up"}],r:1},
+ "EMOM 10":{b:[{l:"Minute",m:1,s:0,t:"work"}],r:10},
+ "Tabata":{b:[{l:"Work",m:0,s:20,t:"work"},{l:"Rest",m:0,s:10,t:"rest"}],r:8},
+ "5 x 3:00 / 1:00":{b:[{l:"Work",m:3,s:0,t:"work"},{l:"Rest",m:1,s:0,t:"rest"}],r:5},
+ "Warm-up circuit":{b:[{l:"Station",m:0,s:45,t:"work"},{l:"Move",m:0,s:15,t:"rest"}],r:6}
+};
+var blocks=[{l:"Work",m:3,s:0,t:"work"},{l:"Rest",m:1,s:0,t:"rest"}];
+var phases=[],idx=0,el=0,last=0,iv=null,paused=false,total=0,lastBeep=-1,ac=null,wl=null;
+var mem={};
+function store(k,v){try{if(v===undefined)return JSON.parse(localStorage.getItem(k)||"null");localStorage.setItem(k,JSON.stringify(v))}catch(e){if(v===undefined)return mem[k]||null;mem[k]=v}}
+function secs(b){return Math.max(0,(parseInt(b.m,10)||0)*60+(parseInt(b.s,10)||0))}
+function fmt(s){var m=Math.floor(s/60);return m+":"+("0"+(s%60)).slice(-2)}
+var clip=null;
+function clipTxt(){$("clip").textContent=clip?"Copied: "+(clip.l||"Block")+" "+fmt(secs(clip)):"Nothing copied yet"}
+function setClip(b){clip=JSON.parse(JSON.stringify(b));try{navigator.clipboard.writeText(JSON.stringify(clip)).catch(function(){})}catch(e){}renderBlocks();clipTxt()}
+function pasteAt(pos){
+ function ins(c){blocks.splice(pos,0,{l:c.l||"Work",m:c.m||0,s:c.s||0,t:c.t||"work"});renderBlocks()}
+ if(clip){ins(clip);return}
+ try{navigator.clipboard.readText().then(function(x){try{ins(JSON.parse(x))}catch(e){}}).catch(function(){})}catch(e){}}
+function renderBlocks(){
+ var box=$("blocks");box.innerHTML="";
+ blocks.forEach(function(b,i){
+  var r=document.createElement("div");r.className="row";
+  var n=document.createElement("input");n.value=b.l;n.placeholder="Name";n.oninput=function(){b.l=n.value};
+  var m=document.createElement("input");m.type="number";m.inputMode="numeric";m.min=0;m.value=b.m;m.oninput=function(){b.m=m.value;sum()};
+  var s=document.createElement("input");s.type="number";s.inputMode="numeric";s.min=0;s.value=b.s;s.oninput=function(){b.s=s.value;sum()};
+  var t=document.createElement("select");[["work","Work"],["rest","Rest"],["up","Count up"]].forEach(function(o){var op=document.createElement("option");op.value=o[0];op.textContent=o[1];if(b.t===o[0])op.selected=true;t.appendChild(op)});
+  t.onchange=function(){b.t=t.value};
+  var a=document.createElement("div");a.className="act";
+  function ab(txt,fn,cls){var q=document.createElement("button");q.className=cls||"sm";q.textContent=txt;q.onclick=fn;a.appendChild(q);return q}
+  ab("Copy",function(){setClip(b)});
+  var pb=ab("Paste below",function(){pasteAt(i+1)});if(!clip)pb.disabled=true;
+  ab("Duplicate",function(){blocks.splice(i+1,0,JSON.parse(JSON.stringify(b)));renderBlocks()});
+  ab("\u00d7 Delete",function(){if(blocks.length>1){blocks.splice(i,1);renderBlocks()}},"sm del");
+  [n,m,s,t].forEach(function(e){r.appendChild(e)});
+  var w=document.createElement("div");w.className="blk";w.appendChild(r);w.appendChild(a);box.appendChild(w)});
+ sum()}
+function sum(){
+ var r=Math.max(1,parseInt($("reps").value,10)||1),t=0;blocks.forEach(function(b){t+=secs(b)});
+ $("sum").textContent="Total workout time: "+fmt(t*r+(parseInt($("ready").value,10)||0))+" ("+blocks.length+" block"+(blocks.length>1?"s":"")+" x "+r+")"}
+function loadW(w){blocks=JSON.parse(JSON.stringify(w.b));$("reps").value=w.r;if(w.rd!=null)$("ready").value=w.rd;renderBlocks()}
+function renderSaved(){
+ var all=store("wod_saved")||{},sel=$("saved");sel.innerHTML="";
+ var names=Object.keys(all);
+ if(!names.length){var o=document.createElement("option");o.textContent="No saved workouts";o.value="";sel.appendChild(o)}
+ names.forEach(function(k){var o=document.createElement("option");o.value=k;o.textContent=k;sel.appendChild(o)})}
+Object.keys(TPL).forEach(function(k){var b=document.createElement("button");b.textContent=k;b.onclick=function(){loadW(TPL[k])};$("tpl").appendChild(b)});
+$("add").onclick=function(){blocks.push({l:"Work",m:1,s:0,t:"work"});renderBlocks()};
+$("reps").oninput=sum;$("ready").oninput=sum;
+$("save").onclick=function(){var n=prompt("Name this workout");if(!n)return;var all=store("wod_saved")||{};all[n]={b:JSON.parse(JSON.stringify(blocks)),r:Math.max(1,parseInt($("reps").value,10)||1),rd:parseInt($("ready").value,10)||0};store("wod_saved",all);renderSaved();$("saved").value=n};
+$("load").onclick=function(){var all=store("wod_saved")||{},w=all[$("saved").value];if(w)loadW(w)};
+$("del").onclick=function(){var all=store("wod_saved")||{},k=$("saved").value;if(k&&confirm("Delete "+k+"?")){delete all[k];store("wod_saved",all);renderSaved()}};
+function build(){
+ var p=[],rd=Math.max(0,parseInt($("ready").value,10)||0),R=Math.max(1,parseInt($("reps").value,10)||1);
+ if(rd>0)p.push({l:"Get ready",d:rd,t:"rdy",dir:"down"});
+ for(var r=1;r<=R;r++)blocks.forEach(function(b){var d=secs(b);if(d>0)p.push({l:b.l||"Work",d:d,t:b.t==="rest"?"rest":"work",dir:b.t==="up"?"up":"down",r:r,n:R})});
+ return p}
+function beep(f,ms){try{if(!ac)return;var o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;o.type="square";g.gain.value=.25;o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+ms/1000)}catch(e){}}
+function start(){
+ phases=build();if(!phases.length)return;
+ try{if(document.documentElement.requestFullscreen)document.documentElement.requestFullscreen().catch(function(){})}catch(e){}
+ store("wod_last",{b:blocks,r:parseInt($("reps").value,10)||1,rd:parseInt($("ready").value,10)||0});
+ try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();if(ac.state==="suspended")ac.resume()}catch(e){}
+ try{if(navigator.wakeLock)navigator.wakeLock.request("screen").then(function(l){wl=l}).catch(function(){})}catch(e){}
+ idx=0;el=0;total=0;lastBeep=-1;paused=false;$("pause").textContent="Pause";
+ document.body.classList.add("running");
+ last=performance.now();clearInterval(iv);iv=setInterval(tick,100);draw()}
+function stop(){clearInterval(iv);try{if(document.fullscreenElement)document.exitFullscreen()}catch(e){}document.body.classList.remove("running");try{if(wl)wl.release()}catch(e){}wl=null}
+function tick(){
+ var now=performance.now(),dt=now-last;last=now;if(paused)return;
+ el+=dt;total+=dt;var p=phases[idx];
+ if(el>=p.d*1000){
+  if(idx>=phases.length-1){draw(true);beep(660,800);clearInterval(iv);$("phase").textContent="Done";$("phase").style.color="var(--work)";$("next").textContent="";return}
+  el-=p.d*1000;idx++;lastBeep=-1;beep(880,450)}
+ draw()}
+function draw(fin){
+ var p=phases[idx],sc=Math.floor(el/1000),rem=Math.ceil((p.d*1000-el)/1000);
+ if(fin){sc=p.d;rem=0}
+ $("time").textContent=fmt(p.dir==="up"?sc:rem);
+ $("phase").textContent=p.l;
+ var c=p.t==="rest"?"var(--rest)":p.t==="rdy"?"var(--rdy)":"var(--work)";
+ $("phase").style.color=c;$("barw").style.color=c;
+ $("bar").style.width=Math.min(100,el/(p.d*10))+"%";
+ $("round").textContent=p.r&&p.n>1?"Round "+p.r+" of "+p.n:"";
+ var nx=phases[idx+1];$("next").textContent=nx?"Next: "+nx.l+" "+fmt(nx.d):"Last block";
+ $("total").textContent="Elapsed "+fmt(Math.floor(total/1000));
+ var left=p.d-sc;
+ if(!fin){
+  if(p.dir==="down"&&rem<=3&&rem>=1&&rem!==lastBeep){lastBeep=rem;beep(660,150)}
+  if(p.dir==="up"&&left<=3&&left>=1&&left!==lastBeep){lastBeep=left;beep(660,150)}}
+}
+$("start").onclick=start;$("stop").onclick=stop;
+$("pause").onclick=function(){paused=!paused;last=performance.now();this.textContent=paused?"Resume":"Pause"};
+var lw=store("wod_last");if(lw&&lw.b&&lw.b.length){blocks=lw.b;$("reps").value=lw.r||1;$("ready").value=lw.rd!=null?lw.rd:10}
+$("pasteEnd").onclick=function(){pasteAt(blocks.length)};
+renderBlocks();renderSaved();clipTxt();
+if("serviceWorker" in navigator)window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})});
+</script>
+</body>
+</html>
