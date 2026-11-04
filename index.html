@@ -69,6 +69,7 @@ body.running main{display:none}body.running #run{display:flex}
  <div class="small" style="text-align:left">Saved workouts (kept on this device)</div>
  <div class="pre"><select id="saved"></select><button class="ghost" id="load">Load</button><button class="ghost" id="save">Save</button><button class="ghost" id="del">Delete</button></div>
 </div>
+<div class="card"><div class="two"><label>Sound<select id="amode"><option value="mix">Beep over music</option><option value="force">Loud (may pause music)</option></select></label><button class="ghost" id="tbeep" style="align-self:end">Test beep</button></div></div>
 <button class="go" id="start">Start</button>
 <div class="small">Works fully offline. Type: Work and Rest count down, Count up runs up to its time as a cap.</div>
 </main>
@@ -142,12 +143,24 @@ function build(){
  if(rd>0)p.push({l:"Get ready",d:rd,t:"rdy",dir:"down"});
  for(var r=1;r<=R;r++)blocks.forEach(function(b){var d=secs(b);if(d>0)p.push({l:b.l||"Work",d:d,t:b.t==="rest"?"rest":"work",dir:b.t==="up"?"up":"down",r:r,n:R})});
  return p}
-function beep(f,ms){try{if(!ac)return;var o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;o.type="square";g.gain.value=.25;o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+ms/1000)}catch(e){}}
+var mode="mix",wc={};
+function initAudio(){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();if(ac.state!=="running")ac.resume()}catch(e){}}
+function makeWav(f,ms){var sr=22050,n=Math.floor(sr*ms/1000),b=new ArrayBuffer(44+n*2),v=new DataView(b);
+ function w(o,t){for(var i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i))}
+ w(0,"RIFF");v.setUint32(4,36+n*2,true);w(8,"WAVEfmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,"data");v.setUint32(40,n*2,true);
+ for(var i=0;i<n;i++){var e=Math.min(1,i/200,(n-i)/200);v.setInt16(44+i*2,(Math.sin(2*Math.PI*f*i/sr)>0?1:-1)*0.5*32767*e,true)}
+ return URL.createObjectURL(new Blob([b],{type:"audio/wav"}))}
+function wavEl(f,ms){var k=f+"_"+ms;if(!wc[k])wc[k]=new Audio(makeWav(f,ms));return wc[k]}
+function unlockWavs(){[[660,150],[880,450],[660,800]].forEach(function(x){var a=wavEl(x[0],x[1]);a.muted=true;var p=a.play();if(p&&p.then)p.then(function(){a.pause();a.currentTime=0;a.muted=false}).catch(function(){a.muted=false})})}
+function flash(){var d=$("run");d.style.background="var(--acc)";setTimeout(function(){d.style.background=""},140)}
+function beep(f,ms){flash();
+ if(mode==="force"){try{var a=wavEl(f,ms);a.currentTime=0;a.play().catch(function(){})}catch(e){}return}
+ try{if(!ac)return;if(ac.state!=="running")ac.resume();var o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;o.type="square";g.gain.value=.5;o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+ms/1000)}catch(e){}}
 function start(){
  phases=build();if(!phases.length)return;
  try{if(document.documentElement.requestFullscreen)document.documentElement.requestFullscreen().catch(function(){})}catch(e){}
  store("wod_last",{b:blocks,r:parseInt($("reps").value,10)||1,rd:parseInt($("ready").value,10)||0});
- try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();if(ac.state==="suspended")ac.resume()}catch(e){}
+ mode=$("amode").value;store("wod_audio",mode);initAudio();if(mode==="force")unlockWavs();
  try{if(navigator.wakeLock)navigator.wakeLock.request("screen").then(function(l){wl=l}).catch(function(){})}catch(e){}
  idx=0;el=0;total=0;lastBeep=-1;paused=false;$("pause").textContent="Pause";
  document.body.classList.add("running");
@@ -181,6 +194,8 @@ $("pause").onclick=function(){paused=!paused;last=performance.now();this.textCon
 var lw=store("wod_last");if(lw&&lw.b&&lw.b.length){blocks=lw.b;$("reps").value=lw.r||1;$("ready").value=lw.rd!=null?lw.rd:10}
 $("pasteEnd").onclick=function(){pasteAt(blocks.length)};
 renderBlocks();renderSaved();clipTxt();
+var am=store("wod_audio");if(am)$("amode").value=am;
+$("tbeep").onclick=function(){mode=$("amode").value;initAudio();if(mode==="force")unlockWavs();setTimeout(function(){beep(880,450)},mode==="force"?150:0)};
 if("serviceWorker" in navigator)window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})});
 </script>
 </body>
