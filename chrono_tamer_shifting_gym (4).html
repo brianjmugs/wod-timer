@@ -1,0 +1,2724 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Chrono Tamer: Shifting Gym</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Inter:wght@500;700;800&display=swap" rel="stylesheet">
+    <style>
+        * { box-sizing: border-box; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+        html, body {
+            font-family: 'Inter', sans-serif;
+            background: #090d16;
+            color: #f8fafc;
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        .font-pixel { font-family: 'Press Start 2P', monospace; }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain;
+            background: #0f172a;
+        }
+
+        /* Responsive Touch Controls */
+        .dpad-btn {
+            background: rgba(30, 41, 59, 0.92);
+            border: 2px solid #334155;
+            box-shadow: 0 3px 0 #020617;
+            transition: transform 0.05s, background 0.1s;
+        }
+        .dpad-btn:active, .dpad-btn.pressed {
+            transform: translateY(2px);
+            box-shadow: 0 1px 0 #020617;
+            background: #475569;
+        }
+        .action-btn {
+            box-shadow: 0 4px 0 #4c0519, inset 0 2px 2px rgba(255,255,255,0.25);
+            transition: transform 0.05s;
+        }
+        .action-btn:active, .action-btn.pressed {
+            transform: translateY(3px);
+            box-shadow: 0 1px 0 #4c0519;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Top Compact Status Bar -->
+    <header class="w-full bg-slate-950/95 border-b border-slate-800 px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-1.5 shrink-0 z-10">
+        <div class="flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]"></span>
+            <span class="font-pixel text-[9px] sm:text-xs text-indigo-200 tracking-wider">CHRONO TAMER</span>
+        </div>
+
+        <div class="flex items-center gap-1.5 flex-wrap">
+            <div class="bg-slate-900 border border-indigo-500/40 px-2 py-0.5 rounded-lg flex items-center gap-1">
+                <span class="text-[9px] text-indigo-300 font-bold">LOOP</span>
+                <span id="hud-loop" class="font-pixel text-[10px] text-amber-400">1</span>
+            </div>
+            <div id="hud-gym-badge" class="bg-orange-950/90 border border-orange-500/50 px-2 py-0.5 rounded-lg text-[9px] sm:text-[10px] font-bold text-orange-300">
+                🔥 GYM: FIRE
+            </div>
+            <button onclick="openShardShopOverlay()" class="bg-purple-950/90 hover:bg-purple-900 border border-purple-500/50 px-2 py-0.5 rounded-lg text-[9px] sm:text-[10px] font-bold text-purple-200 transition" title="Chrono Shard Upgrades">
+                💎 <span id="hud-shards">0</span>
+            </button>
+            <div class="bg-slate-900 border border-cyan-500/40 px-2 py-0.5 rounded-lg text-[9px] sm:text-[10px] font-bold text-cyan-300">
+                🔮 <span id="hud-orbs">5</span>
+            </div>
+            <button id="btn-mute" onclick="toggleAudio()" class="bg-slate-900 hover:bg-slate-800 border border-slate-700 px-2 py-0.5 rounded-lg text-xs" title="Toggle Sound">
+                🔊
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Full-Viewport Game Screen -->
+    <main class="relative flex-1 w-full min-h-0 flex items-center justify-center bg-slate-950 overflow-hidden">
+        <canvas id="gameCanvas" width="480" height="320"></canvas>
+
+        <!-- HTML Overlay for Starter Choice / Rebirth Altar / Party Inspection -->
+        <div id="overlay-modal" class="hidden absolute inset-0 bg-slate-950/94 backdrop-blur-sm p-3 sm:p-5 flex flex-col justify-between overflow-y-auto z-20">
+            <!-- Injected dynamically -->
+        </div>
+    </main>
+
+    <!-- Mini Party Bar -->
+    <div class="w-full bg-slate-900/95 border-t border-slate-800 px-2.5 py-1 flex items-center justify-between gap-2 shrink-0">
+        <div id="hud-party" class="flex items-center gap-1.5 overflow-x-auto py-0.5">
+            <!-- Mini party pills rendered here -->
+        </div>
+        <button onclick="openPartyOverlay()" class="shrink-0 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 font-pixel text-[9px] text-white tracking-wider shadow">
+            SQUAD [P]
+        </button>
+    </div>
+
+    <!-- Mobile & Desktop Bottom Control Deck -->
+    <footer class="w-full bg-slate-950 border-t border-slate-800/90 px-4 py-2 flex items-center justify-between gap-4 shrink-0">
+        <!-- D-Pad -->
+        <div class="grid grid-cols-3 gap-1 w-28 h-28 sm:w-32 sm:h-32 shrink-0">
+            <div></div>
+            <button id="pad-up" class="dpad-btn rounded-t-xl flex items-center justify-center text-slate-200 font-bold text-base">▲</button>
+            <div></div>
+            <button id="pad-left" class="dpad-btn rounded-l-xl flex items-center justify-center text-slate-200 font-bold text-base">◀</button>
+            <div class="bg-slate-900/80 rounded-sm border border-slate-800"></div>
+            <button id="pad-right" class="dpad-btn rounded-r-xl flex items-center justify-center text-slate-200 font-bold text-base">▶</button>
+            <div></div>
+            <button id="pad-down" class="dpad-btn rounded-b-xl flex items-center justify-center text-slate-200 font-bold text-base">▼</button>
+            <div></div>
+        </div>
+
+        <!-- Center Hint -->
+        <div class="hidden sm:flex flex-col items-center text-center gap-1 text-[11px] text-slate-400">
+            <span>Move: <strong class="text-slate-200">WASD / Arrows / D-Pad</strong></span>
+            <span>Confirm: <strong class="text-slate-200">Space / Z / A (Hold to Auto)</strong> • Cancel: <strong class="text-slate-200">X / B</strong></span>
+        </div>
+
+        <!-- A / B Action Buttons -->
+        <div class="flex items-center gap-3 sm:gap-5 shrink-0">
+            <div class="flex flex-col items-center mt-4">
+                <button id="btn-b" class="action-btn w-13 h-13 sm:w-14 sm:h-14 rounded-full bg-rose-700 border-2 border-rose-950 font-pixel text-sm text-white flex items-center justify-center">B</button>
+                <span class="text-[9px] font-bold text-slate-400 mt-1">BACK</span>
+            </div>
+            <div class="flex flex-col items-center -mt-3">
+                <button id="btn-a" class="action-btn w-13 h-13 sm:w-14 sm:h-14 rounded-full bg-rose-600 border-2 border-rose-950 font-pixel text-sm text-white flex items-center justify-center">A</button>
+                <span class="text-[9px] font-bold text-slate-400 mt-1">ACT</span>
+            </div>
+        </div>
+    </footer>
+
+<script>
+// ============================================================================
+// 1. WEB AUDIO SYNTHESIZER (Retro Handheld Sound Effects)
+// ============================================================================
+const Sound = {
+    ctx: null,
+    muted: false,
+    init() {
+        if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+    },
+    playTone(freq, type, duration, vol = 0.08, delay = 0) {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        const t = this.ctx.currentTime + delay;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, t);
+        gain.gain.setValueAtTime(vol, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(t);
+        osc.stop(t + duration);
+    },
+    blip()      { this.playTone(580, 'square', 0.06, 0.06); },
+    bump()      { this.playTone(110, 'sawtooth', 0.09, 0.07); },
+    heal()      { [523, 659, 784, 1046].forEach((f, i) => this.playTone(f, 'triangle', 0.14, 0.09, i * 0.09)); },
+    encounter() { [330, 440, 370, 494, 587].forEach((f, i) => this.playTone(f, 'sawtooth', 0.07, 0.07, i * 0.05)); },
+    hit(superEff) {
+        this.playTone(superEff ? 240 : 160, 'sawtooth', 0.14, 0.1);
+        if (superEff) this.playTone(620, 'square', 0.12, 0.08, 0.06);
+    },
+    catchOrb()  { [440, 554, 659].forEach((f, i) => this.playTone(f, 'sine', 0.1, 0.08, i * 0.12)); },
+    levelUp()   { [440, 554, 659, 880].forEach((f, i) => this.playTone(f, 'square', 0.12, 0.07, i * 0.08)); },
+    rebirth()   { [880, 784, 659, 587, 523, 659, 880, 1174].forEach((f, i) => this.playTone(f, 'triangle', 0.16, 0.09, i * 0.08)); }
+};
+
+function toggleAudio() {
+    Sound.muted = !Sound.muted;
+    document.getElementById('btn-mute').textContent = Sound.muted ? '🔇' : '🔊';
+    if (!Sound.muted) Sound.blip();
+}
+
+// ============================================================================
+// 2. CREATURE DATABASE, 10-STAGE ANATOMICAL GROWTH & SMOOTH SPRITE RENDERER
+// ============================================================================
+const TYPES = {
+    Normal:   { icon: '⚪', color: '#cbd5e1', badgeBg: 'bg-slate-800/90 border-slate-400/50 text-slate-200',       tint: 'rgba(203, 213, 225, 0.10)', weatherName: 'Clear Breeze' },
+    Fire:     { icon: '🔥', color: '#f97316', badgeBg: 'bg-orange-950/90 border-orange-500/50 text-orange-300', tint: 'rgba(251, 146, 60, 0.14)', weatherName: 'Sunny Heatwave' },
+    Water:    { icon: '💧', color: '#38bdf8', badgeBg: 'bg-sky-950/90 border-sky-500/50 text-sky-300',       tint: 'rgba(56, 189, 248, 0.16)', weatherName: 'Drizzling Rain' },
+    Grass:    { icon: '🌿', color: '#4ade80', badgeBg: 'bg-emerald-950/90 border-emerald-500/50 text-emerald-300', tint: 'rgba(74, 222, 128, 0.14)', weatherName: 'Pollen Bloom' },
+    Electric: { icon: '⚡', color: '#facc15', badgeBg: 'bg-yellow-950/90 border-yellow-500/50 text-yellow-300', tint: 'rgba(250, 204, 21, 0.14)', weatherName: 'Static Tempest' }
+};
+
+const TYPE_EFFECTIVENESS = {
+    Normal:   { Normal: 1.0, Fire: 1.0, Water: 1.0, Grass: 1.0, Electric: 1.0 },
+    Fire:     { Normal: 1.0, Grass: 2.0, Water: 0.5, Fire: 0.5, Electric: 1.0 },
+    Water:    { Normal: 1.0, Fire: 2.0, Grass: 0.5, Water: 0.5, Electric: 1.0 },
+    Grass:    { Normal: 1.0, Water: 2.0, Fire: 0.5, Grass: 0.5, Electric: 1.0 },
+    Electric: { Normal: 1.0, Water: 2.0, Grass: 0.5, Electric: 0.5, Fire: 1.0 }
+};
+
+function getTypeMult(moveType, defType) {
+    return (TYPE_EFFECTIVENESS[moveType] && TYPE_EFFECTIVENESS[moveType][defType]) || 1.0;
+}
+
+const MOVES = {
+    scratch:     { name: 'SCRATCH',     type: 'Normal',   power: 40, kind: 'dmg' },
+    ember:       { name: 'EMBER',       type: 'Fire',     power: 52, kind: 'dmg' },
+    flameWheel:  { name: 'FLAME WHEEL', type: 'Fire',     power: 75, kind: 'dmg' },
+    tackle:      { name: 'TACKLE',      type: 'Normal',   power: 40, kind: 'dmg' },
+    waterGun:    { name: 'WATER GUN',   type: 'Water',    power: 52, kind: 'dmg' },
+    hydroPulse:  { name: 'HYDRO PULSE', type: 'Water',    power: 75, kind: 'dmg' },
+    vineWhip:    { name: 'VINE WHIP',   type: 'Grass',    power: 52, kind: 'dmg' },
+    megaDrain:   { name: 'MEGA DRAIN',  type: 'Grass',    power: 46, kind: 'drain' },
+    leafBlade:   { name: 'LEAF BLADE',  type: 'Grass',    power: 75, kind: 'dmg' },
+    quickZap:    { name: 'QUICK ZAP',   type: 'Electric', power: 42, kind: 'dmg' },
+    spark:       { name: 'THUNDERSHOCK',type: 'Electric', power: 54, kind: 'dmg' },
+    voltStrike:  { name: 'VOLT STRIKE', type: 'Electric', power: 76, kind: 'dmg' }
+};
+
+const STAGE_TITLES = [
+    'Hatchling', 'Sprout', 'Fledgling', 'Juvenile', 'Adept',
+    'Vanguard', 'Champion', 'Behemoth', 'Sovereign', 'Apex Titan'
+];
+
+const SPECIES = {
+    ignisaur: {
+        id: 'ignisaur', name: 'IGNISAUR', type: 'Fire', archetype: 'drake',
+        hp: 46, atk: 54, def: 44, spd: 52,
+        palette: ['#f97316', '#fde047', '#dc2626', '#1e293b'],
+        moves: ['scratch', 'ember', 'flameWheel'],
+        stageNames: ['Emberling', 'Cinderpup', 'Kindleclaw', 'Pyredrake', 'Blazehorn', 'Magmascale', 'Infernowing', 'Volcanorex', 'Solarwyrm', 'Ignisaur Rex']
+    },
+    aquafin: {
+        id: 'aquafin', name: 'AQUAFIN', type: 'Water', archetype: 'leviathan',
+        hp: 50, atk: 46, def: 52, spd: 48,
+        palette: ['#38bdf8', '#e0f2fe', '#0284c7', '#1e293b'],
+        moves: ['tackle', 'waterGun', 'hydroPulse'],
+        stageNames: ['Droplet', 'Tadfin', 'Rippletoad', 'Streamgill', 'Tidecrest', 'Coralguard', 'Wavewing', 'Abyssalisk', 'Tsunamord', 'Leviathan Fin']
+    },
+    verdant: {
+        id: 'verdant', name: 'VERDANT', type: 'Grass', archetype: 'behemoth',
+        hp: 52, atk: 48, def: 50, spd: 46,
+        palette: ['#4ade80', '#fef08a', '#15803d', '#1e293b'],
+        moves: ['tackle', 'vineWhip', 'megaDrain'],
+        stageNames: ['Seedpod', 'Budling', 'Leafling', 'Briarhound', 'Thornback', 'Grovestag', 'Canopywing', 'Eldertrunk', 'Gaiawarden', 'Verdant Titan']
+    },
+    voltkit: {
+        id: 'voltkit', name: 'VOLTKIT', type: 'Electric', archetype: 'seraph',
+        hp: 42, atk: 55, def: 40, spd: 62,
+        palette: ['#facc15', '#ffffff', '#ea580c', '#1e293b'],
+        moves: ['quickZap', 'spark', 'voltStrike'],
+        stageNames: ['Sparkmote', 'Zappup', 'Staticat', 'Boltlynx', 'Surgecrest', 'Arcstrider', 'Stormpinion', 'Thundermane', 'Tempestlord', 'Astral Volt']
+    },
+    cinderbug: {
+        id: 'cinderbug', name: 'CINDERBUG', type: 'Fire', archetype: 'beetle',
+        hp: 44, atk: 50, def: 46, spd: 50,
+        palette: ['#fb7185', '#fed7aa', '#9f1239', '#1e293b'],
+        moves: ['scratch', 'ember', 'flameWheel'],
+        stageNames: ['Ashlarva', 'Smoldergrub', 'Coalpupa', 'Flarebeetle', 'Pyrehorn', 'Scorchshell', 'Emberwing', 'Magmamantis', 'Infernobug', 'Cinder Goliath']
+    },
+    dewdrop: {
+        id: 'dewdrop', name: 'DEWDROP', type: 'Water', archetype: 'leviathan',
+        hp: 54, atk: 42, def: 54, spd: 42,
+        palette: ['#22d3ee', '#cffafe', '#0e7490', '#1e293b'],
+        moves: ['tackle', 'waterGun', 'hydroPulse'],
+        stageNames: ['Mistblob', 'Puddlekin', 'Dewshell', 'Brinefin', 'Glaciercrest', 'Reefwarden', 'Mistwing', 'Oceanid', 'Hydrotitan', 'Dew Sovereign']
+    },
+    sproutling: {
+        id: 'sproutling', name: 'SPROUTLING', type: 'Grass', archetype: 'behemoth',
+        hp: 48, atk: 50, def: 46, spd: 52,
+        palette: ['#a3e635', '#fef9c3', '#3f6212', '#1e293b'],
+        moves: ['scratch', 'vineWhip', 'leafBlade'],
+        stageNames: ['Acornbit', 'Twiglet', 'Fernpaw', 'Vinerunner', 'Bloomcrest', 'Barkknight', 'Petalwing', 'Bramblebeast', 'Forestking', 'Worldroot']
+    }
+};
+
+function getEvolutionName(speciesId, loopStage = 1) {
+    const sp = SPECIES[speciesId] || SPECIES.ignisaur;
+    const idx = Math.max(0, Math.min(9, (loopStage || 1) - 1));
+    return sp.stageNames ? sp.stageNames[idx] : sp.name;
+}
+
+const spriteCache = {};
+function getCreatureCanvas(speciesId, isEcho = false, loopStage = 1) {
+    const stage = Math.max(1, Math.min(10, loopStage));
+    const key = `${speciesId}_${isEcho ? 'echo' : 'norm'}_hd_s${stage}`;
+    if (spriteCache[key]) return spriteCache[key];
+
+    const sp = SPECIES[speciesId] || SPECIES.ignisaur;
+    const SIZE = 128;
+    const CX = SIZE / 2;
+    const c = document.createElement('canvas');
+    c.width = SIZE;
+    c.height = SIZE;
+    const ctx = c.getContext('2d');
+    ctx.imageSmoothingEnabled = true;
+
+    const [primary, accent, dark] = isEcho
+        ? ['#9333ea', '#f3e8ff', '#3b0764']
+        : sp.palette;
+
+    const shadedGrad = (x1, y1, r1, x2, y2, r2, cLight, cMid, cDark) => {
+        const g = ctx.createRadialGradient(x1, y1, r1, x2, y2, r2);
+        g.addColorStop(0, cLight);
+        g.addColorStop(0.55, cMid);
+        g.addColorStop(1, cDark);
+        return g;
+    };
+
+    const drawEye = (ex, ey, r) => {
+        ctx.save();
+        ctx.beginPath();
+        ctx.ellipse(ex, ey, r, r * 1.15, 0, 0, Math.PI * 2);
+        ctx.fillStyle = '#0f172a';
+        ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(ex, ey + r * 0.1, r * 0.68, r * 0.82, 0, 0, Math.PI * 2);
+        ctx.fillStyle = isEcho ? '#f43f5e' : (stage >= 7 ? '#f59e0b' : '#38bdf8');
+        ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(ex, ey + r * 0.12, r * 0.36, r * 0.48, 0, 0, Math.PI * 2);
+        ctx.fillStyle = '#020617';
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(ex - r * 0.28, ey - r * 0.28, r * 0.28, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        ctx.restore();
+    };
+
+    const footY = 114;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(CX, footY + 3, 18 + stage * 2.6, 5 + stage * 0.3, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.42)';
+    ctx.fill();
+    ctx.restore();
+
+    if (stage <= 2) {
+        const rx = stage === 1 ? 16 : 21;
+        const ry = stage === 1 ? 15 : 19;
+        const cy = footY - ry - (stage === 2 ? 4 : 0);
+
+        if (stage === 2) {
+            [-1, 1].forEach(side => {
+                ctx.beginPath();
+                ctx.ellipse(CX + side * 12, footY - 2, 6, 3.5, side * 0.2, 0, Math.PI * 2);
+                ctx.fillStyle = dark;
+                ctx.fill();
+                ctx.strokeStyle = '#0f172a';
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+            });
+        }
+
+        [-1, 1].forEach(side => {
+            ctx.beginPath();
+            if (sp.archetype === 'drake' || sp.archetype === 'seraph') {
+                ctx.moveTo(CX + side * 7, cy - ry + 4);
+                ctx.quadraticCurveTo(CX + side * 16, cy - ry - 12, CX + side * 11, cy - ry + 9);
+            } else if (sp.archetype === 'behemoth') {
+                ctx.ellipse(CX + side * 8, cy - ry - 3, 7, 3.5, side * 0.6, 0, Math.PI * 2);
+            } else {
+                ctx.ellipse(CX + side * 13, cy - 2, 5, 8, side * 0.35, 0, Math.PI * 2);
+            }
+            ctx.fillStyle = accent;
+            ctx.fill();
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+        });
+
+        ctx.beginPath();
+        ctx.ellipse(CX, cy, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fillStyle = shadedGrad(CX - rx * 0.3, cy - ry * 0.35, 2, CX, cy, rx * 1.15, '#ffffff', primary, dark);
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#0f172a';
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.ellipse(CX, cy + ry * 0.28, rx * 0.62, ry * 0.48, 0, 0, Math.PI * 2);
+        ctx.fillStyle = accent;
+        ctx.fill();
+
+        drawEye(CX - rx * 0.38, cy - 1, stage === 1 ? 3.2 : 3.8);
+        drawEye(CX + rx * 0.38, cy - 1, stage === 1 ? 3.2 : 3.8);
+    } else {
+        const t = (stage - 3) / 7;
+        const torsoRx = 18 + t * 17;
+        const torsoRy = 17 + t * 16;
+        const torsoCy = footY - 8 - torsoRy;
+        const headRx = 15 + t * 10;
+        const headRy = 13 + t * 8;
+        const headCy = Math.max(22, torsoCy - torsoRy - headRy * 0.38);
+
+        if (stage >= 4) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.moveTo(CX - torsoRx * 0.5, torsoCy + torsoRy * 0.35);
+            const tailTipX = Math.max(8, CX - torsoRx - 16 - t * 14);
+            const tailTipY = Math.max(16, torsoCy - 6 - t * 18);
+            ctx.quadraticCurveTo(CX - torsoRx - 14, torsoCy + 10, tailTipX, tailTipY);
+            ctx.quadraticCurveTo(CX - torsoRx - 4, torsoCy - 4, CX - torsoRx * 0.4, torsoCy);
+            ctx.fillStyle = shadedGrad(tailTipX, tailTipY, 2, CX - torsoRx, torsoCy, 28, accent, primary, dark);
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = '#0f172a';
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        if (stage >= 6) {
+            const span = 18 + (stage - 6) * 6;
+            [-1, 1].forEach(side => {
+                ctx.save();
+                ctx.beginPath();
+                ctx.moveTo(CX + side * torsoRx * 0.65, torsoCy - torsoRy * 0.35);
+                ctx.bezierCurveTo(
+                    CX + side * (torsoRx + span * 0.7), torsoCy - torsoRy - span * 0.65,
+                    CX + side * (torsoRx + span), torsoCy - 4,
+                    CX + side * (torsoRx + span * 0.45), torsoCy + torsoRy * 0.45
+                );
+                ctx.closePath();
+                ctx.fillStyle = shadedGrad(
+                    CX + side * (torsoRx + span * 0.4), torsoCy - torsoRy * 0.5, 3,
+                    CX + side * torsoRx, torsoCy, span,
+                    accent, primary, dark
+                );
+                ctx.fill();
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = '#0f172a';
+                ctx.stroke();
+                ctx.restore();
+            });
+        }
+
+        [-1, 1].forEach(side => {
+            const lx = CX + side * (torsoRx * 0.58);
+            ctx.beginPath();
+            ctx.ellipse(lx, footY - 7, 6 + t * 3, 9 + t * 3, side * 0.12, 0, Math.PI * 2);
+            ctx.fillStyle = shadedGrad(lx - 2, footY - 10, 1, lx, footY - 6, 12, primary, dark, '#0f172a');
+            ctx.fill();
+            ctx.lineWidth = 1.8;
+            ctx.strokeStyle = '#0f172a';
+            ctx.stroke();
+
+            for (let cl = -1; cl <= 1; cl++) {
+                ctx.beginPath();
+                ctx.arc(lx + cl * 3, footY - 1, 1.8, 0, Math.PI * 2);
+                ctx.fillStyle = '#f8fafc';
+                ctx.fill();
+            }
+        });
+
+        ctx.beginPath();
+        ctx.ellipse(CX, torsoCy, torsoRx, torsoRy, 0, 0, Math.PI * 2);
+        ctx.fillStyle = shadedGrad(CX - torsoRx * 0.32, torsoCy - torsoRy * 0.35, 3, CX, torsoCy, torsoRx * 1.2, '#ffffff', primary, dark);
+        ctx.fill();
+        ctx.lineWidth = 2.2;
+        ctx.strokeStyle = '#0f172a';
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.ellipse(CX, torsoCy + torsoRy * 0.14, torsoRx * 0.62, torsoRy * 0.72, 0, 0, Math.PI * 2);
+        ctx.fillStyle = accent;
+        ctx.fill();
+
+        ctx.strokeStyle = dark;
+        ctx.lineWidth = 1.2;
+        for (let s = -1; s <= 1; s++) {
+            ctx.beginPath();
+            ctx.arc(CX, torsoCy + s * (torsoRy * 0.25), torsoRx * 0.45, 0.2, Math.PI - 0.2);
+            ctx.stroke();
+        }
+
+        if (stage >= 8) {
+            ctx.beginPath();
+            ctx.moveTo(CX, torsoCy - 6);
+            ctx.lineTo(CX + 5, torsoCy);
+            ctx.lineTo(CX, torsoCy + 6);
+            ctx.lineTo(CX - 5, torsoCy);
+            ctx.closePath();
+            ctx.fillStyle = '#ffffff';
+            ctx.fill();
+            ctx.strokeStyle = dark;
+            ctx.stroke();
+        }
+
+        if (stage >= 4) {
+            [-1, 1].forEach(side => {
+                const ax = CX + side * (torsoRx + 2);
+                const ay = torsoCy - torsoRy * 0.12;
+                ctx.beginPath();
+                ctx.ellipse(ax, ay + 4, 4.5 + t * 2, 8 + t * 3, side * 0.35, 0, Math.PI * 2);
+                ctx.fillStyle = primary;
+                ctx.fill();
+                ctx.lineWidth = 1.8;
+                ctx.strokeStyle = '#0f172a';
+                ctx.stroke();
+
+                if (stage >= 6) {
+                    ctx.beginPath();
+                    ctx.arc(ax - side * 2, ay - 3, 5 + t * 2.5, 0, Math.PI * 2);
+                    ctx.fillStyle = accent;
+                    ctx.fill();
+                    ctx.stroke();
+                }
+            });
+        }
+
+        ctx.beginPath();
+        ctx.ellipse(CX, headCy, headRx, headRy, 0, 0, Math.PI * 2);
+        ctx.fillStyle = shadedGrad(CX - headRx * 0.3, headCy - headRy * 0.35, 2, CX, headCy, headRx * 1.2, '#ffffff', primary, dark);
+        ctx.fill();
+        ctx.lineWidth = 2.2;
+        ctx.strokeStyle = '#0f172a';
+        ctx.stroke();
+
+        const hornH = 8 + t * 12;
+        [-1, 1].forEach(side => {
+            ctx.beginPath();
+            ctx.moveTo(CX + side * (headRx * 0.45), headCy - headRy * 0.65);
+            ctx.quadraticCurveTo(
+                CX + side * (headRx * 0.95), headCy - headRy - hornH * 0.6,
+                CX + side * (sp.archetype === 'beetle' ? headRx * 0.25 : headRx * 0.85), Math.max(3, headCy - headRy - hornH)
+            );
+            ctx.lineTo(CX + side * (headRx * 0.2), headCy - headRy * 0.8);
+            ctx.closePath();
+            ctx.fillStyle = accent;
+            ctx.fill();
+            ctx.lineWidth = 1.6;
+            ctx.strokeStyle = '#0f172a';
+            ctx.stroke();
+        });
+
+        if (stage >= 10) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.ellipse(CX, Math.max(5, headCy - headRy - 9), 14, 3.5, 0, 0, Math.PI * 2);
+            ctx.strokeStyle = '#facc15';
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        drawEye(CX - headRx * 0.4, headCy, 3.8 + t * 1.4);
+        drawEye(CX + headRx * 0.4, headCy, 3.8 + t * 1.4);
+    }
+
+    spriteCache[key] = c;
+    return c;
+}
+
+function createCreature(speciesId, level, legacyMult = 1.0, customMoves = null, isEcho = false, loopStage = 1) {
+    const sp = SPECIES[speciesId];
+    const stage = Math.max(1, Math.min(10, loopStage));
+    const upg = (typeof state !== 'undefined' && state && state.upgrades) ? state.upgrades : {};
+    const hpBonus  = 1 + (upg.hpPct  || 0) * 0.01;
+    const atkBonus = 1 + (upg.atkPct || 0) * 0.01;
+    const defBonus = 1 + (upg.defPct || 0) * 0.01;
+    const spdBonus = 1 + (upg.spdPct || 0) * 0.01;
+
+    const calcStat = (base, bonus) => Math.max(5, Math.floor((base * (1 + (level - 1) * 0.16)) * legacyMult * bonus));
+    const maxHp = Math.max(18, Math.floor((sp.hp * 1.45 * (1 + (level - 1) * 0.16)) * legacyMult * hpBonus));
+    const availableMoves = customMoves
+        ? [...customMoves]
+        : (level >= 8 ? sp.moves.slice(0, 3) : sp.moves.slice(0, 2));
+
+    return {
+        uid: Math.random().toString(36).slice(2, 9),
+        speciesId,
+        name: getEvolutionName(speciesId, stage),
+        baseName: sp.name,
+        type: sp.type,
+        level,
+        xp: 0,
+        nextXp: level * 28,
+        legacyMult,
+        loopStage: stage,
+        isEcho,
+        maxHp,
+        hp: maxHp,
+        atk: calcStat(sp.atk, atkBonus),
+        def: calcStat(sp.def, defBonus),
+        spd: calcStat(sp.spd, spdBonus),
+        moves: availableMoves,
+        lastMoveIdx: 0
+    };
+}
+
+function recalculatePartyStats() {
+    if (!state || !state.party) return;
+    const upg = state.upgrades || {};
+    const hpBonus  = 1 + (upg.hpPct  || 0) * 0.01;
+    const atkBonus = 1 + (upg.atkPct || 0) * 0.01;
+    const defBonus = 1 + (upg.defPct || 0) * 0.01;
+    const spdBonus = 1 + (upg.spdPct || 0) * 0.01;
+
+    state.party.forEach(mon => {
+        const sp = SPECIES[mon.speciesId];
+        const oldMax = mon.maxHp;
+        mon.maxHp = Math.max(18, Math.floor((sp.hp * 1.45 * (1 + (mon.level - 1) * 0.16)) * mon.legacyMult * hpBonus));
+        mon.atk   = Math.max(5, Math.floor((sp.atk * (1 + (mon.level - 1) * 0.16)) * mon.legacyMult * atkBonus));
+        mon.def   = Math.max(5, Math.floor((sp.def * (1 + (mon.level - 1) * 0.16)) * mon.legacyMult * defBonus));
+        mon.spd   = Math.max(5, Math.floor((sp.spd * (1 + (mon.level - 1) * 0.16)) * mon.legacyMult * spdBonus));
+        mon.hp    = Math.min(mon.maxHp, mon.hp + Math.max(0, mon.maxHp - oldMax));
+    });
+}
+
+// ============================================================================
+// 3. GAME STATE, WORLD MAP (20x78) & GAME LOGIC
+// ============================================================================
+const TILE_SIZE = 24;
+const MAP_W = 20;
+const MAP_H = 78;
+const GYM_ROTATION = ['Fire', 'Water', 'Grass', 'Electric'];
+
+const WORLD_MAP = [
+    // Rows 0..6: Chrono Nexus Citadel (Loop 4+ Final Boss Arena, Lv 38-42)
+    [1,1,1,1,1,1,1,5,5,5,5,5,5,1,1,1,1,1,1,1],
+    [1,1,1,1,1,1,5,5,6,6,6,6,5,5,1,1,1,1,1,1],
+    [1,1,1,1,1,1,5,6,6,6,6,6,6,5,1,1,1,1,1,1],
+    [1,1,1,1,1,1,5,6,6,6,6,6,6,5,1,1,1,1,1,1],
+    [1,1,1,1,1,1,5,6,6,6,6,6,6,5,1,1,1,1,1,1],
+    [1,1,1,1,1,1,5,5,6,2,2,6,5,5,1,1,1,1,1,1],
+    [1,1,1,1,1,1,1,5,5,2,2,5,5,1,1,1,1,1,1,1],
+    // Rows 7..15: Shifting Route 4 (Chrono Void Tall Grass, Lv 30-35)
+    [1,3,3,3,3,0,0,0,8,2,2,0,0,0,3,3,3,3,3,1],
+    [1,3,3,3,3,3,0,0,2,2,2,2,0,3,3,3,3,3,3,1],
+    [1,3,3,3,3,3,3,2,2,3,3,2,2,3,3,3,3,3,3,1],
+    [1,3,3,3,3,3,2,2,3,3,3,3,2,2,3,3,3,3,3,1],
+    [1,3,3,3,3,2,2,3,3,3,3,3,3,2,2,3,3,3,3,1],
+    [1,3,3,3,3,2,3,3,3,3,3,3,3,3,2,3,3,3,3,1],
+    [1,3,3,3,3,2,2,3,3,3,3,3,3,2,2,3,3,3,3,1],
+    [1,3,3,3,3,3,2,2,3,3,3,3,2,2,3,3,3,3,3,1],
+    [1,3,3,3,3,3,0,0,2,2,2,2,0,0,3,3,3,3,3,1],
+    // Rows 16..22: Omega Chrono Sanctum (Lv 28-32) with North Loop 4 Gate (Tile 12)
+    [1,1,1,1,1,1,1,5,5,12,12,5,5,1,1,1,1,1,1,1],
+    [1,1,1,1,1,1,5,5,6,6,6,6,5,5,1,1,1,1,1,1],
+    [1,1,1,1,1,1,5,6,6,6,6,6,6,5,1,1,1,1,1,1],
+    [1,1,1,1,1,1,5,6,6,6,6,6,6,5,1,1,1,1,1,1],
+    [1,1,1,1,1,1,5,6,6,6,6,6,6,5,1,1,1,1,1,1],
+    [1,1,1,1,1,1,5,5,6,2,2,6,5,5,1,1,1,1,1,1],
+    [1,1,1,1,1,1,1,5,5,2,2,5,5,1,1,1,1,1,1,1],
+    // Rows 23..31: Shifting Route 3 (Astral Rift Tall Grass, Lv 20-25)
+    [1,3,3,3,3,0,0,0,8,2,2,0,0,0,3,3,3,3,3,1],
+    [1,3,3,3,3,3,0,0,2,2,2,2,0,3,3,3,3,3,3,1],
+    [1,3,3,3,3,3,3,2,2,3,3,2,2,3,3,3,3,3,3,1],
+    [1,3,3,3,3,3,2,2,3,3,3,3,2,2,3,3,3,3,3,1],
+    [1,3,3,3,3,2,2,3,3,3,3,3,3,2,2,3,3,3,3,1],
+    [1,3,3,3,3,2,3,3,3,3,3,3,3,3,2,3,3,3,3,1],
+    [1,3,3,3,3,2,2,3,3,3,3,3,3,2,2,3,3,3,3,1],
+    [1,3,3,3,3,3,2,2,3,3,3,3,2,2,3,3,3,3,3,1],
+    [1,3,3,3,3,3,0,0,2,2,2,2,0,0,3,3,3,3,3,1],
+    // Rows 32..38: Apex Chrono Gym (Lv 18-22) with North Loop 3 Gate (Tile 10)
+    [1,1,1,1,1,1,1,5,5,10,10,5,5,1,1,1,1,1,1,1],
+    [1,1,1,1,1,1,5,5,6,6,6,6,5,5,1,1,1,1,1,1],
+    [1,1,1,1,1,1,5,6,6,6,6,6,6,5,1,1,1,1,1,1],
+    [1,1,1,1,1,1,5,6,6,6,6,6,6,5,1,1,1,1,1,1],
+    [1,1,1,1,1,1,5,6,6,6,6,6,6,5,1,1,1,1,1,1],
+    [1,1,1,1,1,1,5,5,6,2,2,6,5,5,1,1,1,1,1,1],
+    [1,1,1,1,1,1,1,5,5,2,2,5,5,1,1,1,1,1,1,1],
+    // Rows 39..47: Shifting Route 2 (Deep Rift Tall Grass, Lv 10-15)
+    [1,3,3,3,3,0,0,0,8,2,2,0,0,0,3,3,3,3,3,1],
+    [1,3,3,3,3,3,0,0,2,2,2,2,0,3,3,3,3,3,3,1],
+    [1,3,3,3,3,3,3,2,2,3,3,2,2,3,3,3,3,3,3,1],
+    [1,3,3,3,3,3,2,2,3,3,3,3,2,2,3,3,3,3,3,1],
+    [1,3,3,3,3,2,2,3,3,3,3,3,3,2,2,3,3,3,3,1],
+    [1,3,3,3,3,2,3,3,3,3,3,3,3,3,2,3,3,3,3,1],
+    [1,3,3,3,3,2,2,3,3,3,3,3,3,2,2,3,3,3,3,1],
+    [1,3,3,3,3,3,2,2,3,3,3,3,2,2,3,3,3,3,3,1],
+    [1,3,3,3,3,3,0,0,2,2,2,2,0,0,3,3,3,3,3,1],
+    // Rows 48..54: First Shifting Gym (Lv 8-12) with North Loop 2 Gate (Tile 9)
+    [1,1,1,1,1,1,1,5,5,9,9,5,5,1,1,1,1,1,1,1],
+    [1,1,1,1,1,1,5,5,6,6,6,6,5,5,1,1,1,1,1,1],
+    [1,1,1,1,1,1,5,6,6,6,6,6,6,5,1,1,1,1,1,1],
+    [1,1,1,1,1,1,5,6,6,6,6,6,6,5,1,1,1,1,1,1],
+    [1,1,1,1,1,1,5,6,6,6,6,6,6,5,1,1,1,1,1,1],
+    [1,1,1,1,1,1,5,5,6,2,2,6,5,5,1,1,1,1,1,1],
+    [1,1,1,1,1,1,1,5,5,2,2,5,5,1,1,1,1,1,1,1],
+    // Rows 55..64: Shifting Route 1 (Wild Tall Grass, Lv 1-5)
+    [1,3,3,3,3,0,0,0,8,2,2,0,0,0,3,3,3,3,3,1],
+    [1,3,3,3,3,3,0,0,2,2,2,2,0,3,3,3,3,3,3,1],
+    [1,3,3,3,3,3,3,2,2,0,0,2,2,3,3,3,3,3,3,1],
+    [1,3,3,3,3,3,2,2,3,3,3,3,2,2,3,3,3,3,3,1],
+    [1,3,3,3,3,2,2,3,3,3,3,3,3,2,2,3,3,3,3,1],
+    [1,3,3,3,3,2,3,3,3,3,3,3,3,3,2,3,3,3,3,1],
+    [1,3,3,3,3,2,2,3,3,3,3,3,3,2,2,3,3,3,3,1],
+    [1,3,3,3,3,3,2,2,3,3,3,3,2,2,3,3,3,3,3,1],
+    [1,3,3,3,3,3,3,2,2,2,2,2,2,3,3,3,3,3,3,1],
+    [1,3,3,3,3,3,0,0,2,2,2,2,0,0,3,3,3,3,3,1],
+    // Rows 65..77: Chrono Sanctuary (Starting Town)
+    [1,1,1,0,0,0,0,0,8,2,2,0,0,0,0,0,0,1,1,1],
+    [1,0,0,0,0,0,0,0,2,2,2,2,0,0,0,0,0,0,0,1],
+    [1,0,7,7,7,0,0,2,2,2,2,2,2,0,0,4,4,0,0,1],
+    [1,0,7,7,7,0,0,2,2,2,2,2,2,0,0,4,4,0,0,1],
+    [1,0,7,7,7,0,0,2,2,2,2,2,2,0,0,0,0,0,0,1],
+    [1,0,0,0,0,0,0,2,2,2,2,2,2,0,0,8,0,0,0,1],
+    [1,0,0,0,0,0,0,2,2,2,2,2,2,0,11,0,0,0,0,1],
+    [1,0,0,0,0,0,0,0,2,2,2,2,0,0,0,0,0,0,0,1],
+    [1,0,0,0,0,0,0,0,0,2,2,0,0,0,0,0,0,0,0,1],
+    [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+    [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+    [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+    [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+];
+
+const NPCS = [
+    {
+        id: 'prof', name: 'PROF. CHRONO', x: 6, y: 70, color: '#e2e8f0', shirt: '#4f46e5', dir: 'right',
+        talk: () => [
+            `PROF. CHRONO: Welcome to Loop #${state.loop}!`,
+            state.loop === 1
+                ? `Your partner starts at Stage 1/10 (Hatchling). Each Time Reset grows it into a larger evolutionary form!`
+                : state.loop === 2
+                ? `The north gate of Gym 1 is open! Push through Route 2 (Lv.10-15) to conquer the Apex Chrono Gym (Lv.18-22)!`
+                : state.loop === 3
+                ? `The Astral Gate behind the Apex Gym is open! Cross Route 3 (Lv.20-25) to reach the Omega Chrono Sanctum (Lv.28-32)!`
+                : `The Void Gate behind the Omega Sanctum is open! Cross Route 4 (Lv.30-35) to conquer the Chrono Nexus Citadel (Lv.38-42)!`,
+            state.echoBoss
+                ? `Careful! Your previous champion (${state.echoBoss.name} Lv.${state.echoBoss.level}) awaits at the final Gym as a Time-Rift Echo!`
+                : `Defeat the Gym Leader to forge your first Time-Rift Echo!`
+        ]
+    },
+    {
+        id: 'scout', name: 'RANGER LYRA', x: 11, y: 64, color: '#fde047', shirt: '#059669', dir: 'left',
+        talk: () => {
+            const gymType = getGymType();
+            return [
+                `RANGER LYRA: All Shifting Gyms are currently ${gymType.toUpperCase()} type (${TYPES[gymType].icon})!`,
+                state.loop === 1
+                    ? `Route 1 has Lv.1-5 wilds. Beat Kai to unlock Route 2 on Loop 2!`
+                    : state.loop === 2
+                    ? `Route 2 is open north of Kai with Lv.10-15 wilds! Beat Vex to unlock Route 3 on Loop 3!`
+                    : state.loop === 3
+                    ? `Route 3 is open past Vex with Lv.20-25 wilds! Beat Nyx to unlock Route 4 on Loop 4!`
+                    : `Route 4 is open past Nyx with Lv.30-35 wilds leading to the Chrono Nexus Citadel!`
+            ];
+        }
+    },
+    {
+        id: 'leader', name: 'GYM LEADER KAI', x: 8, y: 50, color: '#fca5a5', shirt: '#dc2626', dir: 'right', gymTier: 1,
+        talk: () => {
+            const gymType = getGymType();
+            if (state.gym1Defeated) {
+                return [
+                    `LEADER KAI: You already claimed my badge in Loop #${state.loop}!`,
+                    state.loop >= 2
+                        ? `Head north through the open gate to challenge Route 2 & the Apex Gym!`
+                        : `Trigger a Time Reset to rotate the Shifting Gyms and face me again!`
+                ];
+            }
+            return [
+                `LEADER KAI: Welcome to the First Shifting Gym (${gymType.toUpperCase()} ${TYPES[gymType].icon})!`,
+                state.loop === 1
+                    ? `Defeat my Lv.8-12 squad to unlock the Time Rift!`
+                    : `My Lv.8-12 squad guards the pass to Route 2! Defeat me or press north!`
+            ];
+        }
+    },
+    {
+        id: 'apex_leader', name: 'APEX WARDEN VEX', x: 8, y: 34, color: '#c084fc', shirt: '#581c87', dir: 'right', gymTier: 2,
+        talk: () => {
+            const gymType = getGymType();
+            if (state.gym2Defeated) {
+                return [
+                    `APEX WARDEN VEX: You have already proven your strength to me in Loop #${state.loop}!`,
+                    state.loop >= 3
+                        ? `Continue north through the Astral Gate to Route 3 & the Omega Sanctum!`
+                        : `Reset the timeline to face a stronger Shifting Gym!`
+                ];
+            }
+            return [
+                `APEX WARDEN VEX: You crossed the Deep Rift! I command ${gymType.toUpperCase()} power at Lv.18-22!`,
+                state.loop === 2
+                    ? `Defeat me and your Time-Rift Echo to unlock the next timeline!`
+                    : `My Lv.18-22 squad guards the Astral Gate to Route 3!`
+            ];
+        }
+    },
+    {
+        id: 'omega_leader', name: 'OMEGA SOVEREIGN NYX', x: 8, y: 18, color: '#38bdf8', shirt: '#0f172a', dir: 'right', gymTier: 3,
+        talk: () => {
+            const gymType = getGymType();
+            if (state.gym3Defeated) {
+                return [
+                    `OMEGA SOVEREIGN NYX: The Astral Summit already bows to your mastery in Loop #${state.loop}!`,
+                    state.loop >= 4
+                        ? `Step north through the Void Gate into Route 4 & the Chrono Nexus Citadel!`
+                        : `Trigger a Time Reset to unlock the 4th Timeline Zone!`
+                ];
+            }
+            return [
+                `OMEGA SOVEREIGN NYX: You reached the Astral Summit! I wield ${gymType.toUpperCase()} mastery at Lv.28-32!`,
+                state.loop === 3
+                    ? `Defeat me and your Time-Rift Echo to unlock the 4th Timeline!`
+                    : `My Lv.28-32 squad guards the Void Gate to Route 4!`
+            ];
+        }
+    },
+    {
+        id: 'nexus_leader', name: 'CHRONO ARCHON ZED', x: 9, y: 2, color: '#f43f5e', shirt: '#1e1b4b', dir: 'down', gymTier: 4,
+        talk: () => {
+            const gymType = getGymType();
+            if (state.gym4Defeated) {
+                return [
+                    `CHRONO ARCHON ZED: Even the Chrono Nexus itself submits to your timeline mastery in Loop #${state.loop}!`
+                ];
+            }
+            return [
+                `CHRONO ARCHON ZED: You have reached the edge of time! I command ${gymType.toUpperCase()} dominion at Lv.38-42!`,
+                state.echoBoss
+                    ? `And beside me stands your own past champion: ECHO ${state.echoBoss.name} (Lv.${state.echoBoss.level})!`
+                    : `Prove your supremacy over the Chrono Nexus!`
+            ];
+        }
+    }
+];
+
+const SIGNS = {
+    '15,70': () => [`CHRONO SANCTUARY: Step on the green Healing Pad to restore HP & Orbs, or inspect the purple Chrono Altar (south-west) to spend Chrono Shards!`],
+    '8,65':  () => [`NORTH: SHIFTING ROUTE 1 (Lv.1-5 Wilds) — Verdant Meadow leading to the First Shifting Gym!`],
+    '8,55':  () => [`FIRST SHIFTING GYM: Leader Kai awaits inside with a Lv.8-12 squad!`],
+    '8,39':  () => [`NORTH: SHIFTING ROUTE 2 (Lv.10-15 Wilds) — Scorched Magma Rift leading to the Apex Chrono Gym (Lv.18-22)!`],
+    '8,23':  () => [`NORTH: SHIFTING ROUTE 3 (Lv.20-25 Wilds) — Astral Crystal Basin leading to the Omega Chrono Sanctum (Lv.28-32)!`],
+    '8,7':   () => [`NORTH: SHIFTING ROUTE 4 (Lv.30-35 Wilds) — Chrono Void Wasteland leading to the Chrono Nexus Citadel (Lv.38-42)!`]
+};
+
+const state = {
+    mode: 'starter', // 'starter' | 'overworld' | 'dialogue' | 'battle' | 'overlay'
+    loop: 1,
+    shards: 0,
+    upgrades: {
+        hpPct: 0,
+        atkPct: 0,
+        defPct: 0,
+        spdPct: 0,
+        xpPct: 0
+    },
+    orbs: 5,
+    party: [],
+    echoBoss: null,
+    gym1Defeated: false,
+    gym2Defeated: false,
+    gym3Defeated: false,
+    gym4Defeated: false,
+    player: {
+        x: 9, y: 71,
+        renderX: 9, renderY: 71,
+        fromX: 9, fromY: 71,
+        moving: false,
+        moveProgress: 0,
+        dir: 'up',
+        step: 0
+    },
+    dialogueQueue: [],
+    dialogueCallback: null,
+    battle: null,
+    tick: 0
+};
+
+function getGymType() {
+    return GYM_ROTATION[(state.loop - 1) % GYM_ROTATION.length];
+}
+
+function getMaxPartySize() {
+    return 4;
+}
+
+function getBaseOrbs() {
+    return 5;
+}
+
+function isGymDefeated(tier) {
+    if (tier === 1) return state.gym1Defeated;
+    if (tier === 2) return state.gym2Defeated;
+    if (tier === 3) return state.gym3Defeated;
+    if (tier === 4) return state.gym4Defeated;
+    return false;
+}
+
+// ============================================================================
+// 4. UI & OVERLAYS (Starter Selection, Squad Menu, Shard Shop, Rebirth)
+// ============================================================================
+function updateHUD() {
+    document.getElementById('hud-loop').textContent = state.loop;
+    document.getElementById('hud-shards').textContent = state.shards;
+    document.getElementById('hud-orbs').textContent = state.orbs;
+
+    const gType = getGymType();
+    const gInfo = TYPES[gType];
+    const badge = document.getElementById('hud-gym-badge');
+    badge.className = `border px-2 py-0.5 rounded-lg text-[9px] sm:text-[10px] font-bold ${gInfo.badgeBg}`;
+    badge.textContent = `${gInfo.icon} GYM: ${gType.toUpperCase()}`;
+
+    const partyContainer = document.getElementById('hud-party');
+    partyContainer.innerHTML = state.party.map((mon, idx) => {
+        const hpPct = Math.max(0, Math.min(100, Math.round((mon.hp / mon.maxHp) * 100)));
+        const barCol = hpPct > 50 ? 'bg-emerald-400' : hpPct > 20 ? 'bg-amber-400' : 'bg-rose-500';
+        const bonusPct = Math.round((mon.legacyMult - 1) * 100);
+        return `
+            <div onclick="openPartyOverlay()" class="cursor-pointer bg-slate-900 border ${idx === 0 ? 'border-amber-400/60' : 'border-slate-700'} px-2 py-0.5 rounded flex items-center gap-1.5">
+                <span class="text-[9px] font-bold text-white">${mon.name.slice(0, 7)}</span>
+                <span class="text-[8px] text-amber-300">L${mon.level}</span>
+                <span class="text-[8px] text-indigo-300 font-bold">S${mon.loopStage || 1}</span>
+                ${bonusPct > 0 ? `<span class="text-[8px] text-emerald-400 font-bold">+${bonusPct}%</span>` : ''}
+                <div class="w-8 h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                    <div class="h-full ${barCol}" style="width:${hpPct}%"></div>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+function showStarterOverlay() {
+    state.mode = 'starter';
+    const modal = document.getElementById('overlay-modal');
+    modal.classList.remove('hidden');
+
+    const starters = ['ignisaur', 'aquafin', 'verdant', 'voltkit'];
+    modal.innerHTML = `
+        <div class="text-center">
+            <div class="font-pixel text-[10px] text-amber-400 mb-1">LOOP #1 • CHRONO SANCTUARY</div>
+            <h2 class="font-pixel text-xs sm:text-sm text-white">CHOOSE YOUR STAGE 1 HATCHLING</h2>
+            <p class="text-[11px] text-slate-300 mt-1">Start with a tiny Stage 1 creature—each Time Reset evolves it through <span class="text-amber-300 font-bold">10 distinct growth stages</span>!</p>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 my-2">
+            ${starters.map(id => {
+                const sp = SPECIES[id];
+                const t = TYPES[sp.type];
+                const stage1Name = getEvolutionName(id, 1);
+                const spriteUrl = getCreatureCanvas(id, false, 1).toDataURL();
+                return `
+                    <button onclick="selectStarter('${id}')" class="bg-slate-900 hover:bg-indigo-950 border-2 border-slate-700 hover:border-amber-400 rounded-xl p-2 flex flex-col items-center text-center transition group">
+                        <img src="${spriteUrl}" class="w-16 h-16 mb-1 group-hover:scale-110 transition-transform">
+                        <div class="font-pixel text-[9px] text-white">${stage1Name.toUpperCase()}</div>
+                        <div class="text-[8px] text-indigo-300">Stage 1/10 • ${sp.name}</div>
+                        <span class="mt-1 px-2 py-0.5 rounded text-[9px] font-bold border ${t.badgeBg}">${t.icon} ${sp.type}</span>
+                        <div class="text-[9px] text-slate-400 mt-1">ATK ${sp.atk} • SPD ${sp.spd}</div>
+                    </button>
+                `;
+            }).join('')}
+        </div>
+
+        <div class="text-center text-[10px] text-indigo-300">
+            Grow from <span class="text-white font-bold">Stage 1 Hatchling</span> → <span class="text-amber-300 font-bold">Stage 10 Apex Titan</span> across 10 Time Loops!
+        </div>
+    `;
+}
+
+window.selectStarter = function(speciesId) {
+    Sound.heal();
+    const starterMon = createCreature(speciesId, 5, 1.0, null, false, 1);
+    state.party = [starterMon];
+    state.player = {
+        x: 9, y: 71, renderX: 9, renderY: 71, fromX: 9, fromY: 71,
+        moving: false, moveProgress: 0, dir: 'up', step: 0
+    };
+    closeOverlay();
+    updateHUD();
+    showDialogue([
+        `You partnered with ${starterMon.name} (Stage 1/10 ${STAGE_TITLES[0]})!`,
+        `Conquer the Shifting Gym and reset time to watch it grow through 10 evolutionary stages!`
+    ]);
+};
+
+window.openPartyOverlay = function(confirmReleaseIdx = null) {
+    if (state.mode !== 'overworld' && state.mode !== 'overlay') return;
+    Sound.blip();
+    state.mode = 'overlay';
+    const modal = document.getElementById('overlay-modal');
+    modal.classList.remove('hidden');
+
+    modal.innerHTML = `
+        <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+            <h2 class="font-pixel text-xs text-amber-400">YOUR SQUAD (${state.party.length}/${getMaxPartySize()})</h2>
+            <button onclick="closeOverlay()" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 font-pixel text-[9px] text-white">CLOSE [X]</button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 my-2">
+            ${state.party.map((mon, idx) => {
+                const t = TYPES[mon.type];
+                const bonusPct = Math.round((mon.legacyMult - 1) * 100);
+                const stage = mon.loopStage || 1;
+                const rankTitle = STAGE_TITLES[stage - 1] || 'Hatchling';
+                const isConfirmingRelease = confirmReleaseIdx === idx;
+                return `
+                    <div class="bg-slate-900 border ${idx === 0 ? 'border-amber-400/70' : 'border-slate-700'} rounded-xl p-2.5 flex flex-col justify-between">
+                        <div>
+                            <div class="flex items-center justify-between">
+                                <span class="font-pixel text-[9px] text-white">${mon.name.toUpperCase()}</span>
+                                <span class="text-[10px] font-bold text-amber-300">Lv.${mon.level}</span>
+                            </div>
+                            <div class="flex items-center gap-2 my-1.5">
+                                <img src="${getCreatureCanvas(mon.speciesId, false, stage).toDataURL()}" class="w-14 h-14 bg-slate-950 rounded p-1 border border-slate-800">
+                                <div class="text-[10px] leading-tight">
+                                    <span class="px-1.5 py-0.5 rounded border ${t.badgeBg}">${t.icon} ${mon.type}</span>
+                                    <div class="text-indigo-300 font-bold mt-1">Stage ${stage}/10 • ${rankTitle}</div>
+                                    ${bonusPct > 0 ? `<div class="text-amber-400 font-bold">+${bonusPct}% Legacy</div>` : ''}
+                                    <div class="text-slate-300">HP: ${mon.hp}/${mon.maxHp}</div>
+                                </div>
+                            </div>
+                            <div class="text-[9px] text-slate-400">ATK ${mon.atk} • DEF ${mon.def} • SPD ${mon.spd}</div>
+                            <div class="mt-1.5 flex flex-wrap gap-1">
+                                ${mon.moves.map(m => `<span class="text-[8px] bg-slate-800 px-1.5 py-0.5 rounded text-slate-200">${MOVES[m].name}</span>`).join('')}
+                            </div>
+                        </div>
+
+                        <div class="mt-2 pt-1.5 border-t border-slate-800/80 flex flex-col gap-1">
+                            ${idx === 0
+                                ? `<div class="text-center text-[9px] font-bold text-amber-400 py-0.5">★ LEAD PARTNER</div>`
+                                : `<button onclick="promoteLead(${idx})" class="w-full py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-[9px] font-bold text-white">★ MAKE LEAD</button>`
+                            }
+
+                            <div class="flex items-center gap-1">
+                                ${state.party.length > 1 ? `
+                                    <button onclick="movePartySlot(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} class="flex-1 py-1 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-30 text-[9px] font-bold text-slate-200" title="Move Left">◀</button>
+                                    <button onclick="movePartySlot(${idx}, 1)" ${idx === state.party.length - 1 ? 'disabled' : ''} class="flex-1 py-1 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-30 text-[9px] font-bold text-slate-200" title="Move Right">▶</button>
+                                ` : ''}
+
+                                ${state.party.length > 1 ? (
+                                    isConfirmingRelease
+                                        ? `<button onclick="releaseCreature(${idx})" class="flex-[2] py-1 rounded bg-rose-600 hover:bg-rose-500 text-[9px] font-bold text-white animate-pulse">CONFIRM?</button>
+                                           <button onclick="openPartyOverlay(null)" class="px-2 py-1 rounded bg-slate-700 hover:bg-slate-600 text-[9px] font-bold text-white">NO</button>`
+                                        : `<button onclick="openPartyOverlay(${idx})" class="flex-[2] py-1 rounded bg-rose-950/80 hover:bg-rose-900 border border-rose-700/60 text-[9px] font-bold text-rose-300">RELEASE</button>`
+                                ) : `<div class="w-full text-center text-[8px] text-slate-500 py-0.5">LAST PARTNER</div>`}
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('')}
+        </div>
+
+        <div class="text-[10px] text-slate-400 text-center">
+            Next Shifting Gym: <span class="text-white font-bold">${TYPES[getGymType()].icon} ${getGymType()}</span>
+            ${state.echoBoss ? ` • Time-Rift Echo: <span class="text-purple-300 font-bold">Lv.${state.echoBoss.level} ${state.echoBoss.name}</span>` : ''}
+        </div>
+    `;
+};
+
+window.promoteLead = function(idx) {
+    Sound.blip();
+    const [picked] = state.party.splice(idx, 1);
+    state.party.unshift(picked);
+    updateHUD();
+    window.openPartyOverlay();
+};
+
+window.movePartySlot = function(idx, dir) {
+    const targetIdx = idx + dir;
+    if (targetIdx < 0 || targetIdx >= state.party.length) return;
+    Sound.blip();
+    const temp = state.party[idx];
+    state.party[idx] = state.party[targetIdx];
+    state.party[targetIdx] = temp;
+    updateHUD();
+    window.openPartyOverlay();
+};
+
+window.releaseCreature = function(idx) {
+    if (state.party.length <= 1) {
+        Sound.bump();
+        return;
+    }
+    const [released] = state.party.splice(idx, 1);
+    Sound.bump();
+    updateHUD();
+    window.closeOverlay();
+    showDialogue([`Farewell, ${released.name}! You released it back into the Shifting Wilds.`]);
+};
+
+function openRebirthOverlay() {
+    state.mode = 'overlay';
+    const modal = document.getElementById('overlay-modal');
+    modal.classList.remove('hidden');
+
+    modal.innerHTML = `
+        <div class="text-center">
+            <div class="font-pixel text-[10px] text-purple-400 mb-1">GYM DEFEATED • TIME RIFT OPENED!</div>
+            <h2 class="font-pixel text-xs sm:text-sm text-amber-300">CHOOSE 1 CREATURE TO EVOLVE & ANCHOR</h2>
+            <p class="text-[10px] sm:text-[11px] text-slate-300 mt-1">
+                Your chosen partner resets to <span class="text-white font-bold">Lv.5</span> with <span class="text-emerald-400 font-bold">+5% compounding stats</span> & grows into its next evolutionary stage!
+                <br><span class="text-purple-300">Warning:</span> Its current form becomes the <span class="font-bold">Time-Rift Echo Boss</span> in Loop #${state.loop + 1}!
+            </p>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 my-2">
+            ${state.party.map((mon, idx) => {
+                const nextBonus = Math.round(((mon.legacyMult * 1.05) - 1) * 100);
+                const curStage = mon.loopStage || 1;
+                const nextStage = Math.min(10, curStage + 1);
+                const nextName = getEvolutionName(mon.speciesId, nextStage);
+                const nextTitle = STAGE_TITLES[nextStage - 1];
+                const t = TYPES[mon.type];
+                return `
+                    <button onclick="triggerTimeReset(${idx})" class="bg-slate-900 hover:bg-purple-950/70 border-2 border-slate-700 hover:border-amber-400 rounded-xl p-2.5 flex flex-col items-center text-center transition">
+                        <div class="flex items-center gap-1.5 mb-1">
+                            <img src="${getCreatureCanvas(mon.speciesId, false, curStage).toDataURL()}" class="w-11 h-11 bg-slate-950 rounded p-1 border border-slate-800 opacity-80">
+                            <span class="text-amber-400 font-bold text-xs">➔</span>
+                            <img src="${getCreatureCanvas(mon.speciesId, false, nextStage).toDataURL()}" class="w-14 h-14 bg-slate-950 rounded p-1 border border-amber-400/50">
+                        </div>
+                        <div class="font-pixel text-[9px] text-white">${nextName.toUpperCase()}</div>
+                        <div class="text-[9px] font-bold text-indigo-300 mt-0.5">Stage ${curStage} → ${nextStage}/10 (${nextTitle})</div>
+                        <div class="text-[9px] text-slate-400">Peak Lv.${mon.level} • ${t.icon} ${mon.type}</div>
+                        <div class="mt-1 px-2 py-0.5 rounded bg-emerald-950 border border-emerald-500/50 text-[9px] font-bold text-emerald-300">
+                            Next Loop: +${nextBonus}% Stats
+                        </div>
+                    </button>
+                `;
+            }).join('')}
+        </div>
+    `;
+}
+
+window.triggerTimeReset = function(chosenIdx) {
+    const chosen = state.party[chosenIdx];
+    const nextMult = Number((chosen.legacyMult * 1.05).toFixed(4));
+    const curStage = chosen.loopStage || 1;
+    const nextStage = Math.min(10, curStage + 1);
+
+    state.echoBoss = createCreature(chosen.speciesId, chosen.level, chosen.legacyMult, chosen.moves, true, curStage);
+
+    state.loop += 1;
+    state.orbs = getBaseOrbs();
+    state.gym1Defeated = false;
+    state.gym2Defeated = false;
+    state.gym3Defeated = false;
+    state.gym4Defeated = false;
+    const evolvedPartner = createCreature(chosen.speciesId, 5, nextMult, chosen.moves, false, nextStage);
+    state.party = [evolvedPartner];
+    state.player = {
+        x: 9, y: 71, renderX: 9, renderY: 71, fromX: 9, fromY: 71,
+        moving: false, moveProgress: 0, dir: 'up', step: 0
+    };
+
+    Sound.rebirth();
+    closeOverlay();
+    updateHUD();
+    const unlockMsg = state.loop === 2
+        ? `NEW AREA UNLOCKED: The north wall of Gym 1 opened into Shifting Route 2 (Lv.10-15) & the Apex Chrono Gym (Lv.18-22)!`
+        : state.loop === 3
+        ? `NEW AREA UNLOCKED: The Astral Gate behind the Apex Gym opened into Shifting Route 3 (Lv.20-25) & the Omega Chrono Sanctum (Lv.28-32)!`
+        : state.loop === 4
+        ? `NEW AREA UNLOCKED: The Void Gate behind the Omega Sanctum opened into Shifting Route 4 (Lv.30-35) & the Chrono Nexus Citadel (Lv.38-42)!`
+        : `All 4 Timeline Zones are open! Push through Routes 1–4 (up to Lv.35) to conquer the Chrono Nexus Citadel (Lv.38-42)!`;
+    showDialogue([
+        `⏳ TIME REWOUND TO LOOP #${state.loop}!`,
+        `${chosen.name} grew into ${evolvedPartner.name} (Stage ${nextStage}/10 ${STAGE_TITLES[nextStage - 1]}) with +${Math.round((nextMult - 1) * 100)}% Legacy stats!`,
+        unlockMsg
+    ]);
+};
+
+window.closeOverlay = function() {
+    document.getElementById('overlay-modal').classList.add('hidden');
+    state.mode = 'overworld';
+};
+
+// Chrono Shard Permanent +1% Stat Altar & Unlimited Move Changer
+const STAT_UPGRADES = [
+    { key: 'hpPct',  label: '+1% Max HP',  icon: '❤️', desc: 'Permanent Max HP boost' },
+    { key: 'atkPct', label: '+1% Attack',  icon: '⚔️', desc: 'Permanent Attack boost' },
+    { key: 'defPct', label: '+1% Defense', icon: '🛡️', desc: 'Permanent Defense boost' },
+    { key: 'spdPct', label: '+1% Speed',   icon: '⚡', desc: 'Permanent Speed boost' },
+    { key: 'xpPct',  label: '+1% XP Gain', icon: '✨', desc: 'Permanent XP multiplier' }
+];
+
+let activeShardTab = 'stats';
+let activeTutorSlot = 0;
+
+window.openShardShopOverlay = function(tutorMonIdx = 0) {
+    if (state.mode !== 'overworld' && state.mode !== 'overlay') return;
+    Sound.blip();
+    state.mode = 'overlay';
+    const modal = document.getElementById('overlay-modal');
+    modal.classList.remove('hidden');
+
+    const safeIdx = Math.min(tutorMonIdx, Math.max(0, state.party.length - 1));
+    const targetMon = state.party[safeIdx];
+    if (targetMon && activeTutorSlot > Math.min(3, targetMon.moves.length)) {
+        activeTutorSlot = 0;
+    }
+
+    modal.innerHTML = `
+        <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+            <div class="flex items-center gap-2">
+                <h2 class="font-pixel text-xs text-purple-300">CHRONO SHARD ALTAR</h2>
+                <span class="px-2 py-0.5 rounded bg-purple-950 border border-purple-500/50 text-[10px] font-bold text-purple-200">💎 ${state.shards} Shards</span>
+            </div>
+            <button onclick="closeOverlay()" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 font-pixel text-[9px] text-white">CLOSE [X]</button>
+        </div>
+
+        <div class="flex gap-1.5 my-2">
+            <button onclick="switchShardTab('stats', ${safeIdx})" class="flex-1 py-1.5 rounded-lg font-pixel text-[9px] ${activeShardTab === 'stats' ? 'bg-purple-600 text-white' : 'bg-slate-900 text-slate-400 border border-slate-800'}">
+                📈 +1% STAT BOOSTS (💎 2)
+            </button>
+            <button onclick="switchShardTab('moves', ${safeIdx})" class="flex-1 py-1.5 rounded-lg font-pixel text-[9px] ${activeShardTab === 'moves' ? 'bg-indigo-600 text-white' : 'bg-slate-900 text-slate-400 border border-slate-800'}">
+                📖 MOVE CHANGER (💎 1)
+            </button>
+        </div>
+
+        ${activeShardTab === 'stats' ? `
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 my-1">
+                ${STAT_UPGRADES.map(item => `
+                    <div class="bg-slate-900 border border-slate-700 rounded-lg p-2 flex items-center justify-between gap-2">
+                        <div>
+                            <div class="text-[11px] font-bold text-white">${item.icon} ${item.label} <span class="text-emerald-400">(+${state.upgrades[item.key] || 0}%)</span></div>
+                            <div class="text-[9px] text-slate-400">${item.desc}</div>
+                        </div>
+                        <button onclick="buyShardUpgrade('${item.key}')" ${state.shards < 2 ? 'disabled' : ''} class="px-2.5 py-1.5 rounded bg-purple-600 hover:bg-purple-500 disabled:opacity-40 text-[9px] font-bold text-white shrink-0">
+                            💎 2
+                        </button>
+                    </div>
+                `).join('')}
+            </div>
+        ` : (targetMon ? `
+            <div class="bg-slate-900/90 border border-indigo-500/40 rounded-xl p-2 space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-1">
+                    <span class="text-[10px] font-bold text-indigo-300">1. Choose Creature:</span>
+                    <div class="flex gap-1 flex-wrap">
+                        ${state.party.map((m, i) => `
+                            <button onclick="selectTutorMon(${i})" class="px-2 py-0.5 rounded text-[9px] font-bold ${i === safeIdx ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-300'}">
+                                ${TYPES[m.type].icon} ${m.name}
+                            </button>
+                        `).join('')}
+                    </div>
+                </div>
+
+                <div>
+                    <div class="text-[9px] text-slate-400 mb-1">2. Select Move Slot to Fill or Overwrite:</div>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-1">
+                        ${[0, 1, 2, 3].map(slot => {
+                            const mId = targetMon.moves[slot];
+                            const mv = mId ? MOVES[mId] : null;
+                            const isSel = activeTutorSlot === slot;
+                            return `
+                                <button onclick="selectTutorSlot(${safeIdx}, ${slot})" class="p-1.5 rounded border text-left ${isSel ? 'bg-indigo-950 border-amber-400' : 'bg-slate-950 border-slate-800'}">
+                                    <div class="text-[8px] text-slate-400">SLOT ${slot + 1}</div>
+                                    <div class="text-[9px] font-bold text-white truncate">${mv ? `${TYPES[mv.type].icon} ${mv.name}` : '+ EMPTY SLOT'}</div>
+                                </button>
+                            `;
+                        }).join('')}
+                    </div>
+                </div>
+
+                <div>
+                    <div class="text-[9px] text-slate-400 mb-1">3. Pick Any Move to Teach (Costs 💎 1 Shard):</div>
+                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-1 max-h-32 overflow-y-auto">
+                        ${Object.entries(MOVES).map(([mId, mv]) => {
+                            const t = TYPES[mv.type];
+                            const isSameInSlot = targetMon.moves[activeTutorSlot] === mId;
+                            return `
+                                <button onclick="teachTutorMove(${safeIdx}, '${mId}', 1)" ${isSameInSlot || state.shards < 1 ? 'disabled' : ''} class="px-2 py-1 rounded border ${t.badgeBg} disabled:opacity-40 text-[9px] font-bold text-left">
+                                    ${t.icon} ${mv.name} <span class="opacity-75">(${mv.power})</span>
+                                </button>
+                            `;
+                        }).join('')}
+                    </div>
+                </div>
+            </div>
+        ` : '')}
+    `;
+};
+
+window.switchShardTab = function(tab, monIdx) {
+    Sound.blip();
+    activeShardTab = tab;
+    window.openShardShopOverlay(monIdx);
+};
+
+window.selectTutorMon = function(monIdx) {
+    Sound.blip();
+    activeTutorSlot = 0;
+    window.openShardShopOverlay(monIdx);
+};
+
+window.selectTutorSlot = function(monIdx, slot) {
+    Sound.blip();
+    activeTutorSlot = slot;
+    window.openShardShopOverlay(monIdx);
+};
+
+window.buyShardUpgrade = function(key) {
+    if (state.shards < 2) {
+        Sound.bump();
+        return;
+    }
+    state.shards -= 2;
+    state.upgrades[key] = (state.upgrades[key] || 0) + 1;
+    recalculatePartyStats();
+    Sound.levelUp();
+    updateHUD();
+    window.openShardShopOverlay();
+};
+
+window.teachTutorMove = function(monIdx, moveId, cost = 1) {
+    const mon = state.party[monIdx];
+    if (!mon || state.shards < cost) {
+        Sound.bump();
+        return;
+    }
+    state.shards -= cost;
+    if (activeTutorSlot >= mon.moves.length) {
+        mon.moves.push(moveId);
+        activeTutorSlot = mon.moves.length - 1;
+    } else {
+        mon.moves[activeTutorSlot] = moveId;
+    }
+    Sound.levelUp();
+    updateHUD();
+    window.openShardShopOverlay(monIdx);
+};
+
+function showDialogue(lines, callback = null) {
+    state.mode = 'dialogue';
+    state.dialogueQueue = [...lines];
+    state.dialogueCallback = callback;
+    Sound.blip();
+}
+
+function advanceDialogue() {
+    Sound.blip();
+    state.dialogueQueue.shift();
+    if (state.dialogueQueue.length === 0) {
+        state.mode = 'overworld';
+        if (state.dialogueCallback) {
+            const cb = state.dialogueCallback;
+            state.dialogueCallback = null;
+            cb();
+        }
+    }
+}
+
+// ============================================================================
+// 5. OVERWORLD MOVEMENT, SMOOTH WALKING, INTERACTION & ENCOUNTERS
+// ============================================================================
+const heldDirs = [];
+const WALK_SPEED = 0.135;
+
+function setDirHeld(dir, isDown) {
+    const idx = heldDirs.indexOf(dir);
+    if (isDown && idx === -1) heldDirs.push(dir);
+    if (!isDown && idx !== -1) heldDirs.splice(idx, 1);
+    if (isDown && state.mode === 'overworld' && !state.player.moving) {
+        startStep(dir);
+    }
+}
+
+function isTileBlocked(tx, ty) {
+    if (tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H) return true;
+    const tile = WORLD_MAP[ty][tx];
+    if (tile === 1 || tile === 5 || tile === 7 || tile === 8 || tile === 11) return true;
+    if (tile === 9 && state.loop < 2) return true;
+    if (tile === 10 && state.loop < 3) return true;
+    if (tile === 12 && state.loop < 4) return true;
+    if (NPCS.some(n => n.x === tx && n.y === ty)) return true;
+    return false;
+}
+
+function startStep(dir) {
+    if (state.mode !== 'overworld' || state.player.moving) return;
+    state.player.dir = dir;
+    const dx = dir === 'left' ? -1 : dir === 'right' ? 1 : 0;
+    const dy = dir === 'up' ? -1 : dir === 'down' ? 1 : 0;
+    const nx = state.player.x + dx;
+    const ny = state.player.y + dy;
+
+    if (isTileBlocked(nx, ny)) {
+        Sound.bump();
+        return;
+    }
+
+    state.player.fromX = state.player.x;
+    state.player.fromY = state.player.y;
+    state.player.x = nx;
+    state.player.y = ny;
+    state.player.moving = true;
+    state.player.moveProgress = 0;
+    state.player.step += 1;
+}
+
+function updatePlayerWalk() {
+    const p = state.player;
+    if (state.mode !== 'overworld') {
+        p.moving = false;
+        p.moveProgress = 0;
+        p.renderX = p.x;
+        p.renderY = p.y;
+        return;
+    }
+
+    if (p.moving) {
+        p.moveProgress += WALK_SPEED;
+        if (p.moveProgress >= 1) {
+            p.moveProgress = 0;
+            p.moving = false;
+            p.renderX = p.x;
+            p.renderY = p.y;
+            onStepLanded(p.x, p.y);
+            if (state.mode === 'overworld' && heldDirs.length > 0) {
+                startStep(heldDirs[heldDirs.length - 1]);
+            }
+        } else {
+            p.renderX = p.fromX + (p.x - p.fromX) * p.moveProgress;
+            p.renderY = p.fromY + (p.y - p.fromY) * p.moveProgress;
+        }
+    } else if (heldDirs.length > 0) {
+        startStep(heldDirs[heldDirs.length - 1]);
+    }
+}
+
+function onStepLanded(nx, ny) {
+    const tile = WORLD_MAP[ny][nx];
+
+    if (tile === 4) {
+        state.party.forEach(m => m.hp = m.maxHp);
+        state.orbs = Math.max(state.orbs, getBaseOrbs());
+        updateHUD();
+        Sound.heal();
+        showDialogue(['The Chrono Shrine restored your squad to full health & refilled your Chrono Orbs!']);
+        return;
+    }
+
+    if (tile === 3 && Math.random() < 0.19) {
+        triggerWildEncounter(ny);
+        return;
+    }
+
+    if (!state.gym1Defeated && (nx === 9 || nx === 10) && ny === 50) {
+        const leader = NPCS.find(n => n.id === 'leader');
+        showDialogue(leader.talk(), () => triggerGymBattle(1));
+        return;
+    }
+
+    if (!state.gym2Defeated && (nx === 9 || nx === 10) && ny === 34) {
+        const apexLeader = NPCS.find(n => n.id === 'apex_leader');
+        showDialogue(apexLeader.talk(), () => triggerGymBattle(2));
+        return;
+    }
+
+    if (!state.gym3Defeated && (nx === 9 || nx === 10) && ny === 18) {
+        const omegaLeader = NPCS.find(n => n.id === 'omega_leader');
+        showDialogue(omegaLeader.talk(), () => triggerGymBattle(3));
+        return;
+    }
+
+    if (!state.gym4Defeated && (nx === 9 || nx === 10) && ny === 3) {
+        const nexusLeader = NPCS.find(n => n.id === 'nexus_leader');
+        showDialogue(nexusLeader.talk(), () => triggerGymBattle(4));
+    }
+}
+
+function interactFront() {
+    if (state.mode === 'dialogue') {
+        advanceDialogue();
+        return;
+    }
+    if (state.mode !== 'overworld' || state.player.moving) return;
+
+    const dx = state.player.dir === 'left' ? -1 : state.player.dir === 'right' ? 1 : 0;
+    const dy = state.player.dir === 'up' ? -1 : state.player.dir === 'down' ? 1 : 0;
+    const fx = state.player.x + dx;
+    const fy = state.player.y + dy;
+
+    if (fx >= 0 && fy >= 0 && fx < MAP_W && fy < MAP_H) {
+        const frontTile = WORLD_MAP[fy][fx];
+        if (frontTile === 11) {
+            window.openShardShopOverlay();
+            return;
+        }
+        if (frontTile === 9 && state.loop < 2) {
+            showDialogue([`A temporal barrier seals the northern passage. Conquer the First Shifting Gym in Loop #1 to break the seal!`]);
+            return;
+        }
+        if (frontTile === 10 && state.loop < 3) {
+            showDialogue([`An astral barrier seals the summit passage. Conquer the Apex Chrono Gym in Loop #2 to open Route 3!`]);
+            return;
+        }
+        if (frontTile === 12 && state.loop < 4) {
+            showDialogue([`A Chrono Void barrier seals the Nexus passage. Conquer the Omega Chrono Sanctum in Loop #3 to open Route 4!`]);
+            return;
+        }
+    }
+
+    const npc = NPCS.find(n => n.x === fx && n.y === fy);
+    if (npc) {
+        if (npc.gymTier) {
+            if (isGymDefeated(npc.gymTier)) {
+                showDialogue(npc.talk());
+            } else {
+                showDialogue(npc.talk(), () => triggerGymBattle(npc.gymTier));
+            }
+        } else {
+            showDialogue(npc.talk());
+        }
+        return;
+    }
+
+    const signKey = `${fx},${fy}`;
+    if (SIGNS[signKey]) {
+        showDialogue(SIGNS[signKey]());
+    }
+}
+
+// ============================================================================
+// 6. TURN-BASED BATTLE ENGINE (Wild Capture + Shifting Gyms + Echo Boss)
+// ============================================================================
+function triggerWildEncounter(playerY = state.player.y) {
+    const gymType = getGymType();
+    const counterMap = { Fire: 'aquafin', Water: 'verdant', Grass: 'ignisaur', Electric: 'sproutling' };
+
+    const isRoute4 = playerY <= 15;
+    const isRoute3 = playerY >= 23 && playerY <= 31;
+    const isRoute2 = playerY >= 39 && playerY <= 47;
+
+    const biomePool = isRoute4
+        ? ['voltkit', 'ignisaur', 'aquafin', 'verdant', 'cinderbug', counterMap[gymType]]
+        : isRoute3
+        ? ['aquafin', 'dewdrop', 'voltkit', 'aquafin', 'voltkit', counterMap[gymType]]
+        : isRoute2
+        ? ['ignisaur', 'cinderbug', 'voltkit', 'ignisaur', 'cinderbug', counterMap[gymType]]
+        : ['verdant', 'sproutling', 'cinderbug', 'aquafin', 'ignisaur', counterMap[gymType]];
+
+    const pickedId = biomePool[Math.floor(Math.random() * biomePool.length)];
+    const lvl = isRoute4
+        ? Math.floor(Math.random() * 6) + 30   // 30..35
+        : isRoute3
+        ? Math.floor(Math.random() * 6) + 20   // 20..25
+        : isRoute2
+        ? Math.floor(Math.random() * 6) + 10   // 10..15
+        : Math.floor(Math.random() * 5) + 1;   // 1..5
+    const wildStage = isRoute4
+        ? 5
+        : isRoute3
+        ? Math.min(5, 4 + Math.floor((state.loop - 1) / 3))
+        : isRoute2
+        ? Math.min(4, 3 + Math.floor((state.loop - 1) / 3))
+        : Math.min(2, 1 + Math.floor((state.loop - 1) / 4));
+
+    const wildMon = createCreature(pickedId, lvl, 1 + (state.loop - 1) * 0.03, null, false, wildStage);
+    startBattle({ isGym: false, gymTier: 0, enemyTeam: [wildMon], trainerName: 'WILD' });
+}
+
+function triggerGymBattle(gymTier = 1) {
+    const gymType = getGymType();
+    const typeSpecies = Object.values(SPECIES).filter(s => s.type === gymType);
+    const allSpecies = Object.values(SPECIES);
+
+    const isFinalGymOfLoop =
+        (state.loop === 1 && gymTier === 1) ||
+        (state.loop === 2 && gymTier === 2) ||
+        (state.loop === 3 && gymTier === 3) ||
+        (state.loop >= 4 && gymTier === 4);
+
+    const baseLvl = gymTier === 4 ? 38 : gymTier === 3 ? 28 : gymTier === 2 ? 18 : 8;
+    const aceLvl  = gymTier === 4 ? 42 : gymTier === 3 ? 32 : gymTier === 2 ? 22 : 12;
+    const gymStage = Math.min(5, (gymTier === 1 ? 2 : gymTier === 2 ? 3 : gymTier === 3 ? 4 : 5) + Math.floor((state.loop - 1) / 3));
+    const statMult = 1 + (state.loop - 1) * 0.04;
+
+    const enemyTeam = [];
+    for (let i = 0; i < 5; i++) {
+        const pool = (i === 3) ? allSpecies : typeSpecies;
+        const sp = pool[i % pool.length];
+        const lvl = baseLvl + Math.min(3, Math.floor(i * 0.8));
+        const stg = Math.min(5, gymStage + (i >= 3 ? 1 : 0));
+        enemyTeam.push(createCreature(sp.id, lvl, statMult, null, false, stg));
+    }
+
+    if (isFinalGymOfLoop && state.echoBoss) {
+        const echoClone = createCreature(
+            state.echoBoss.speciesId,
+            Math.max(state.echoBoss.level, aceLvl),
+            state.echoBoss.legacyMult,
+            state.echoBoss.moves,
+            true,
+            state.echoBoss.loopStage || Math.max(1, state.loop - 1)
+        );
+        enemyTeam.push(echoClone);
+    } else {
+        const aceSp = typeSpecies[(typeSpecies.length - 1) % typeSpecies.length];
+        enemyTeam.push(createCreature(aceSp.id, aceLvl, statMult, null, false, Math.min(5, gymStage + 1)));
+    }
+
+    const trainerName = gymTier === 4
+        ? 'CHRONO ARCHON ZED'
+        : gymTier === 3
+        ? 'OMEGA SOVEREIGN NYX'
+        : gymTier === 2
+        ? 'APEX WARDEN VEX'
+        : 'LEADER KAI';
+    startBattle({ isGym: true, gymTier, isFinalGymOfLoop, enemyTeam, trainerName });
+}
+
+function startBattle({ isGym, gymTier = 0, isFinalGymOfLoop = false, enemyTeam, trainerName }) {
+    Sound.encounter();
+    const firstHealthy = state.party.findIndex(m => m.hp > 0);
+    state.mode = 'battle';
+    state.battle = {
+        isGym,
+        gymTier,
+        isFinalGymOfLoop,
+        trainerName,
+        enemyTeam,
+        enemyIdx: 0,
+        playerIdx: firstHealthy >= 0 ? firstHealthy : 0,
+        phase: 'menu',
+        cursor: 0,
+        msgQueue: [
+            isGym
+                ? `${trainerName} challenges you! Go, ${enemyTeam[0].name}!`
+                : `A wild ${enemyTeam[0].name} (Lv.${enemyTeam[0].level}) jumped out!`
+        ],
+        onMsgDone: null,
+        animShakeEnemy: 0,
+        animShakePlayer: 0
+    };
+}
+
+function queueBattleMsg(lines, onDone = null) {
+    state.battle.phase = 'message';
+    state.battle.msgQueue = [...lines];
+    state.battle.onMsgDone = onDone;
+}
+
+function advanceBattleMsg() {
+    const b = state.battle;
+    if (!b || b.phase !== 'message') return;
+    Sound.blip();
+    b.msgQueue.shift();
+    if (b.msgQueue.length === 0) {
+        b.phase = 'menu';
+        b.cursor = 0;
+        if (b.onMsgDone) {
+            const fn = b.onMsgDone;
+            b.onMsgDone = null;
+            fn();
+        }
+    }
+}
+
+function executePlayerMove(moveIdx) {
+    const b = state.battle;
+    const pMon = state.party[b.playerIdx];
+    const eMon = b.enemyTeam[b.enemyIdx];
+    const moveId = pMon.moves[moveIdx];
+    if (!moveId) return;
+
+    pMon.lastMoveIdx = moveIdx;
+
+    const pMove = MOVES[moveId];
+    const eMoveId = eMon.moves[Math.floor(Math.random() * eMon.moves.length)];
+    const eMove = MOVES[eMoveId];
+
+    const playerFirst = pMon.spd >= eMon.spd;
+    const msgs = [];
+
+    const performAttack = (attacker, defender, move, isPlayerAttacker) => {
+        if (attacker.hp <= 0 || defender.hp <= 0) return;
+        const stab = attacker.type === move.type ? 1.2 : 1.0;
+        const eff = getTypeMult(move.type, defender.type);
+        const variance = 0.9 + Math.random() * 0.2;
+        const raw = (((2 * attacker.level / 5 + 2) * move.power * (attacker.atk / defender.def)) / 14 + 3) * stab * eff * variance;
+        const dmg = Math.max(1, Math.floor(raw));
+
+        defender.hp = Math.max(0, defender.hp - dmg);
+        Sound.hit(eff > 1);
+        if (isPlayerAttacker) b.animShakeEnemy = 10;
+        else b.animShakePlayer = 10;
+
+        msgs.push(`${attacker.isEcho ? 'ECHO ' : ''}${attacker.name} used ${move.name}! (-${dmg} HP)`);
+        if (eff > 1) msgs.push(`It's super effective!`);
+        else if (eff < 1) msgs.push(`It's not very effective...`);
+
+        if (move.kind === 'drain') {
+            const healAmt = Math.max(2, Math.floor(dmg * 0.5));
+            attacker.hp = Math.min(attacker.maxHp, attacker.hp + healAmt);
+            msgs.push(`${attacker.name} drained ${healAmt} HP!`);
+        }
+    };
+
+    if (playerFirst) {
+        performAttack(pMon, eMon, pMove, true);
+        if (eMon.hp > 0) performAttack(eMon, pMon, eMove, false);
+    } else {
+        performAttack(eMon, pMon, eMove, false);
+        if (pMon.hp > 0) performAttack(pMon, eMon, pMove, true);
+    }
+
+    updateHUD();
+    queueBattleMsg(msgs, () => checkBattleOutcome());
+}
+
+function getCatchChance(eMon) {
+    if (!eMon) return 0;
+    const hpRatio = eMon.hp / eMon.maxHp;
+    return Math.min(0.95, (1 - hpRatio * 0.72) * 0.92 + 0.12);
+}
+
+function attemptCapture() {
+    const b = state.battle;
+    if (b.isGym) {
+        Sound.bump();
+        queueBattleMsg([`You can't throw Chrono Orbs during a Gym Battle!`]);
+        return;
+    }
+    if (state.orbs <= 0) {
+        Sound.bump();
+        queueBattleMsg([`You're out of Chrono Orbs! Visit the green shrine in town to refill.`]);
+        return;
+    }
+    if (state.party.length >= getMaxPartySize()) {
+        Sound.bump();
+        queueBattleMsg([`Your squad is full (${getMaxPartySize()}/${getMaxPartySize()})!`]);
+        return;
+    }
+
+    state.orbs -= 1;
+    updateHUD();
+    Sound.catchOrb();
+
+    const eMon = b.enemyTeam[b.enemyIdx];
+    const catchChance = getCatchChance(eMon);
+
+    if (Math.random() < catchChance) {
+        state.party.push(eMon);
+        updateHUD();
+        queueBattleMsg([
+            `You threw a Chrono Orb...`,
+            `GOTCHA! ${eMon.name} joined your squad!`
+        ], () => {
+            state.battle = null;
+            state.mode = 'overworld';
+        });
+    } else {
+        const eMove = MOVES[eMon.moves[0]];
+        const pMon = state.party[b.playerIdx];
+        const dmg = Math.max(1, Math.floor(((2 * eMon.level / 5 + 2) * eMove.power * (eMon.atk / pMon.def)) / 15 + 2));
+        pMon.hp = Math.max(0, pMon.hp - dmg);
+        updateHUD();
+        queueBattleMsg([
+            `You threw a Chrono Orb...`,
+            `Aargh! ${eMon.name} broke free and struck back for ${dmg} dmg!`
+        ], () => checkBattleOutcome());
+    }
+}
+
+function switchBattleCreature() {
+    const b = state.battle;
+    const healthyTeammates = state.party.filter((m, i) => i !== b.playerIdx && m.hp > 0);
+    if (healthyTeammates.length === 0) {
+        Sound.bump();
+        queueBattleMsg([`No other healthy creatures in your squad!`]);
+        return;
+    }
+    b.phase = 'squad';
+    const firstSwitchable = state.party.findIndex((m, i) => i !== b.playerIdx && m.hp > 0);
+    b.cursor = firstSwitchable >= 0 ? firstSwitchable : 0;
+}
+
+function confirmBattleSwitch(targetIdx) {
+    const b = state.battle;
+    const target = state.party[targetIdx];
+    if (!target) return;
+
+    if (targetIdx === b.playerIdx) {
+        Sound.bump();
+        queueBattleMsg([`${target.name} is already in battle!`]);
+        return;
+    }
+    if (target.hp <= 0) {
+        Sound.bump();
+        queueBattleMsg([`${target.name} has no energy left to battle!`]);
+        return;
+    }
+
+    b.playerIdx = targetIdx;
+    Sound.blip();
+    queueBattleMsg([`Come back! Go, ${target.name}!`]);
+}
+
+function attemptRun() {
+    const b = state.battle;
+    if (b.isGym) {
+        Sound.bump();
+        queueBattleMsg([`There's no running from a Shifting Gym challenge!`]);
+        return;
+    }
+    Sound.blip();
+    queueBattleMsg([`Got away safely!`], () => {
+        state.battle = null;
+        state.mode = 'overworld';
+    });
+}
+
+function checkBattleOutcome() {
+    const b = state.battle;
+    if (!b) return;
+    const pMon = state.party[b.playerIdx];
+    const eMon = b.enemyTeam[b.enemyIdx];
+
+    if (eMon.hp <= 0) {
+        const xpMult = 1 + (state.upgrades.xpPct || 0) * 0.01;
+        const xpGain = Math.floor(eMon.level * (b.isGym ? 24 : 16) * xpMult);
+        const sharedXp = Math.max(1, Math.floor(xpGain * 0.5));
+        const msgs = [`${eMon.isEcho ? 'ECHO ' : ''}${eMon.name} fainted! ${pMon.name} gained +${xpGain} XP!`];
+
+        const awardXpAndCheckLevel = (mon, amount) => {
+            mon.xp += amount;
+            let leveled = false;
+            const upg = state.upgrades || {};
+            const hpBonus  = 1 + (upg.hpPct  || 0) * 0.01;
+            const atkBonus = 1 + (upg.atkPct || 0) * 0.01;
+            const defBonus = 1 + (upg.defPct || 0) * 0.01;
+            const spdBonus = 1 + (upg.spdPct || 0) * 0.01;
+
+            while (mon.xp >= mon.nextXp) {
+                mon.xp -= mon.nextXp;
+                mon.level += 1;
+                mon.nextXp = mon.level * 28;
+                leveled = true;
+                const sp = SPECIES[mon.speciesId];
+                mon.maxHp = Math.floor((sp.hp * 1.45 * (1 + (mon.level - 1) * 0.16)) * mon.legacyMult * hpBonus);
+                mon.hp = mon.maxHp;
+                mon.atk = Math.floor((sp.atk * (1 + (mon.level - 1) * 0.16)) * mon.legacyMult * atkBonus);
+                mon.def = Math.floor((sp.def * (1 + (mon.level - 1) * 0.16)) * mon.legacyMult * defBonus);
+                mon.spd = Math.floor((sp.spd * (1 + (mon.level - 1) * 0.16)) * mon.legacyMult * spdBonus);
+                if (mon.level >= 8 && mon.moves.length < 3 && sp.moves[2]) {
+                    mon.moves.push(sp.moves[2]);
+                    msgs.push(`${mon.name} grew to Lv.${mon.level} and learned ${MOVES[sp.moves[2]].name}!`);
+                } else {
+                    msgs.push(`${mon.name} grew to Lv.${mon.level}!`);
+                }
+            }
+            if (leveled) Sound.levelUp();
+        };
+
+        awardXpAndCheckLevel(pMon, xpGain);
+
+        const benchRecipients = state.party.filter((m, idx) => idx !== b.playerIdx && m.hp > 0);
+        if (benchRecipients.length > 0) {
+            msgs.push(`Squad XP Share: Teammates gained +${sharedXp} XP!`);
+            benchRecipients.forEach(ally => awardXpAndCheckLevel(ally, sharedXp));
+        }
+        updateHUD();
+
+        if (b.enemyIdx + 1 < b.enemyTeam.length) {
+            b.enemyIdx += 1;
+            const nextEnemy = b.enemyTeam[b.enemyIdx];
+            msgs.push(
+                nextEnemy.isEcho
+                    ? `⚠️ A TIME-RIFT OPENS! ${b.trainerName} unleashes your past self: ECHO ${nextEnemy.name} (Lv.${nextEnemy.level})!`
+                    : `${b.trainerName} sends out ${nextEnemy.name} (Lv.${nextEnemy.level})!`
+            );
+            queueBattleMsg(msgs);
+        } else if (b.isGym) {
+            if (b.gymTier === 1) state.gym1Defeated = true;
+            if (b.gymTier === 2) state.gym2Defeated = true;
+            if (b.gymTier === 3) state.gym3Defeated = true;
+            if (b.gymTier === 4) state.gym4Defeated = true;
+
+            const baseShards = b.gymTier === 4 ? 10 : b.gymTier === 3 ? 7 : b.gymTier === 2 ? 4 : 2;
+            const echoBonus = (b.isFinalGymOfLoop && state.echoBoss) ? 2 : 0;
+            const shardReward = baseShards + echoBonus;
+            state.shards += shardReward;
+            updateHUD();
+
+            if (b.isFinalGymOfLoop) {
+                msgs.push(`🏆 YOU CONQUERED THE FINAL GYM OF LOOP #${state.loop} & EARNED +${shardReward} 💎 CHRONO SHARDS!`);
+                queueBattleMsg(msgs, () => {
+                    state.battle = null;
+                    openRebirthOverlay();
+                });
+            } else if (b.gymTier === 1) {
+                msgs.push(`🏅 YOU DEFEATED LEADER KAI (+${shardReward} 💎 Shards)! The northern passage to Route 2 (Lv.10-15) & the Apex Gym is clear!`);
+                queueBattleMsg(msgs, () => {
+                    state.battle = null;
+                    state.mode = 'overworld';
+                });
+            } else if (b.gymTier === 2) {
+                msgs.push(`🏅 YOU DEFEATED APEX WARDEN VEX (+${shardReward} 💎 Shards)! The Astral Gate to Route 3 (Lv.20-25) & the Omega Sanctum is clear!`);
+                queueBattleMsg(msgs, () => {
+                    state.battle = null;
+                    state.mode = 'overworld';
+                });
+            } else {
+                msgs.push(`🏅 YOU DEFEATED OMEGA SOVEREIGN NYX (+${shardReward} 💎 Shards)! The Void Gate to Route 4 (Lv.30-35) & the Chrono Nexus Citadel is clear!`);
+                queueBattleMsg(msgs, () => {
+                    state.battle = null;
+                    state.mode = 'overworld';
+                });
+            }
+        } else {
+            queueBattleMsg(msgs, () => {
+                state.battle = null;
+                state.mode = 'overworld';
+            });
+        }
+        return;
+    }
+
+    if (pMon.hp <= 0) {
+        const nextHealthy = state.party.findIndex(m => m.hp > 0);
+        if (nextHealthy !== -1) {
+            b.playerIdx = nextHealthy;
+            queueBattleMsg([`${pMon.name} fainted! Go, ${state.party[nextHealthy].name}!`]);
+        } else {
+            queueBattleMsg([`Your squad is out of energy! Warping back to Chrono Sanctuary...`], () => {
+                state.party.forEach(m => m.hp = m.maxHp);
+                state.orbs = Math.max(state.orbs, getBaseOrbs());
+                state.player = {
+                    x: 9, y: 71, renderX: 9, renderY: 71, fromX: 9, fromY: 71,
+                    moving: false, moveProgress: 0, dir: 'up', step: 0
+                };
+                state.battle = null;
+                state.mode = 'overworld';
+                updateHUD();
+                Sound.heal();
+            });
+        }
+    }
+}
+
+// ============================================================================
+// 7. CANVAS RENDERER (480x320 Resolution — Overworld, Battle & Dialogue)
+// ============================================================================
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+function drawTile(tx, ty, px, py) {
+    const t = WORLD_MAP[ty][tx];
+    const hash = ((tx * 73856093) ^ (ty * 19349663)) >>> 0;
+    const isGateOpen =
+        (t === 9 && state.loop >= 2) ||
+        (t === 10 && state.loop >= 3) ||
+        (t === 12 && state.loop >= 4);
+
+    const zone = ty <= 15 ? 'void' : ty <= 31 ? 'astral' : ty <= 47 ? 'volcanic' : 'meadow';
+
+    if (t === 0 || t === 3 || t === 4 || t === 8 || t === 11 || isGateOpen) {
+        if (zone === 'void') {
+            ctx.fillStyle = '#1e1035';
+            ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+            ctx.fillStyle = '#2e1065';
+            ctx.fillRect(px + (hash % 12) + 2, py + ((hash >> 3) % 12) + 2, 3, 3);
+            ctx.fillStyle = '#0f0720';
+            ctx.fillRect(px + ((hash >> 5) % 14) + 4, py + ((hash >> 7) % 14) + 4, 2, 2);
+            if (t === 0 && (hash % 6 === 0)) {
+                const riftCol = Math.sin(state.tick * 0.14 + tx + ty) > 0 ? '#f43f5e' : '#c084fc';
+                ctx.fillStyle = riftCol;
+                ctx.fillRect(px + 7, py + 8, 9, 2);
+                ctx.fillRect(px + 10, py + 5, 2, 8);
+            }
+        } else if (zone === 'volcanic') {
+            ctx.fillStyle = '#44272b';
+            ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+            ctx.fillStyle = '#5c3438';
+            ctx.fillRect(px + (hash % 12) + 2, py + ((hash >> 3) % 12) + 2, 3, 2);
+            ctx.fillStyle = '#29171a';
+            ctx.fillRect(px + ((hash >> 5) % 14) + 4, py + ((hash >> 7) % 14) + 4, 2, 2);
+            if (t === 0 && (hash % 6 === 0)) {
+                const glow = Math.sin(state.tick * 0.1 + tx) > 0 ? '#f97316' : '#dc2626';
+                ctx.fillStyle = glow;
+                ctx.fillRect(px + 6, py + 9, 8, 2);
+                ctx.fillRect(px + 12, py + 11, 5, 2);
+            }
+        } else if (zone === 'astral') {
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+            ctx.fillStyle = '#334155';
+            ctx.fillRect(px + (hash % 12) + 2, py + ((hash >> 3) % 12) + 2, 3, 3);
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(px + ((hash >> 5) % 14) + 4, py + ((hash >> 7) % 14) + 4, 2, 2);
+            if (t === 0 && (hash % 6 === 0)) {
+                const glint = Math.sin(state.tick * 0.12 + tx + ty) > 0 ? '#e0f2fe' : '#38bdf8';
+                ctx.fillStyle = glint;
+                ctx.fillRect(px + 8, py + 6, 3, 6);
+                ctx.fillRect(px + 13, py + 12, 3, 5);
+            }
+        } else {
+            ctx.fillStyle = '#48a848';
+            ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+            ctx.fillStyle = '#58b850';
+            ctx.fillRect(px + (hash % 12) + 2, py + ((hash >> 3) % 12) + 2, 2, 2);
+            ctx.fillStyle = '#389038';
+            ctx.fillRect(px + ((hash >> 5) % 14) + 4, py + ((hash >> 7) % 14) + 4, 2, 1);
+
+            if (t === 0 && (hash % 7 === 0)) {
+                const sway = Math.sin(state.tick * 0.07 + tx) > 0 ? 1 : 0;
+                ctx.fillStyle = '#fef08a';
+                ctx.fillRect(px + 6 + sway, py + 7, 3, 3);
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(px + 15 - sway, py + 15, 3, 3);
+                ctx.fillStyle = '#f97316';
+                ctx.fillRect(px + 7 + sway, py + 8, 1, 1);
+                ctx.fillRect(px + 16 - sway, py + 16, 1, 1);
+            }
+        }
+    }
+
+    if (t === 1) {
+        if (zone === 'void') {
+            ctx.fillStyle = '#0f0720';
+            ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+            ctx.fillStyle = '#4c1d95';
+            ctx.fillRect(px + 5, py + 4, 14, 17);
+            ctx.fillStyle = '#a855f7';
+            ctx.fillRect(px + 8, py + 2, 8, 14);
+            ctx.fillStyle = '#f43f5e';
+            ctx.fillRect(px + 10, py + 6, 4, 6);
+        } else if (zone === 'volcanic') {
+            ctx.fillStyle = '#29171a';
+            ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+            ctx.fillStyle = '#1c1917';
+            ctx.fillRect(px + 3, py + 6, 18, 16);
+            ctx.fillStyle = '#44403c';
+            ctx.fillRect(px + 6, py + 2, 12, 14);
+            ctx.fillStyle = '#ea580c';
+            ctx.fillRect(px + 10, py + 8, 3, 8);
+            ctx.fillStyle = '#facc15';
+            ctx.fillRect(px + 11, py + 10, 1, 4);
+        } else if (zone === 'astral') {
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+            ctx.fillStyle = '#0369a1';
+            ctx.fillRect(px + 4, py + 5, 16, 17);
+            ctx.fillStyle = '#38bdf8';
+            ctx.fillRect(px + 7, py + 2, 10, 15);
+            ctx.fillStyle = '#e0f2fe';
+            ctx.fillRect(px + 9, py + 4, 3, 8);
+        } else {
+            ctx.fillStyle = '#389038';
+            ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.35)';
+            ctx.fillRect(px + 3, py + 18, 18, 5);
+            ctx.fillStyle = '#78350f';
+            ctx.fillRect(px + 9, py + 16, 6, 6);
+            ctx.fillStyle = '#451a03';
+            ctx.fillRect(px + 13, py + 16, 2, 6);
+            ctx.fillStyle = '#14532d';
+            ctx.fillRect(px + 2, py + 11, 20, 7);
+            ctx.fillStyle = '#166534';
+            ctx.fillRect(px + 3, py + 10, 18, 6);
+            ctx.fillStyle = '#15803d';
+            ctx.fillRect(px + 4, py + 5, 16, 7);
+            ctx.fillStyle = '#22c55e';
+            ctx.fillRect(px + 7, py + 1, 10, 6);
+            ctx.fillStyle = '#4ade80';
+            ctx.fillRect(px + 9, py + 2, 5, 3);
+        }
+    } else if (t === 2) {
+        ctx.fillStyle = zone === 'void' ? '#6b21a8' : zone === 'volcanic' ? '#78716c' : zone === 'astral' ? '#94a3b8' : '#e7d5a8';
+        ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+        ctx.fillStyle = zone === 'void' ? '#4c1d95' : zone === 'volcanic' ? '#57534e' : zone === 'astral' ? '#64748b' : '#c8b27c';
+        if (ty > 0 && WORLD_MAP[ty - 1][tx] !== 2) ctx.fillRect(px, py, TILE_SIZE, 2);
+        if (ty < MAP_H - 1 && WORLD_MAP[ty + 1][tx] !== 2) ctx.fillRect(px, py + TILE_SIZE - 2, TILE_SIZE, 2);
+        if (tx > 0 && WORLD_MAP[ty][tx - 1] !== 2) ctx.fillRect(px, py, 2, TILE_SIZE);
+        if (tx < MAP_W - 1 && WORLD_MAP[ty][tx + 1] !== 2) ctx.fillRect(px + TILE_SIZE - 2, py, 2, TILE_SIZE);
+        ctx.fillStyle = zone === 'void' ? '#9333ea' : zone === 'volcanic' ? '#a8a29e' : zone === 'astral' ? '#cbd5e1' : '#d4c08e';
+        ctx.fillRect(px + 4, py + 5, 4, 3);
+        ctx.fillRect(px + 14, py + 14, 5, 3);
+    } else if (t === 3) {
+        const sway = Math.round(Math.sin(state.tick * 0.06 + tx * 0.9 + ty * 0.5));
+        const baseCol  = zone === 'void' ? '#701a75' : zone === 'volcanic' ? '#9a3412' : zone === 'astral' ? '#1d4ed8' : '#15803d';
+        const bladeCol = zone === 'void' ? '#d946ef' : zone === 'volcanic' ? '#f97316' : zone === 'astral' ? '#38bdf8' : '#22c55e';
+        const tipCol   = zone === 'void' ? '#fda4af' : zone === 'volcanic' ? '#fde047' : zone === 'astral' ? '#e0f2fe' : '#86efac';
+
+        ctx.fillStyle = baseCol;
+        ctx.fillRect(px + 2, py + 7, 20, 15);
+        ctx.fillStyle = bladeCol;
+        for (let i = 0; i < 4; i++) {
+            const bx = px + 3 + i * 5 + sway;
+            ctx.fillRect(bx, py + 4, 3, 14);
+            ctx.fillStyle = tipCol;
+            ctx.fillRect(bx, py + 4, 1, 5);
+            ctx.fillStyle = bladeCol;
+        }
+    } else if (t === 4) {
+        const pulse = Math.sin(state.tick * 0.1) * 0.25 + 0.75;
+        ctx.fillStyle = '#064e3b';
+        ctx.fillRect(px + 1, py + 1, TILE_SIZE - 2, TILE_SIZE - 2);
+        ctx.fillStyle = `rgba(52, 211, 153, ${pulse})`;
+        ctx.fillRect(px + 3, py + 3, TILE_SIZE - 6, TILE_SIZE - 6);
+        ctx.fillStyle = '#ecfdf5';
+        ctx.fillRect(px + 10, py + 6, 4, 12);
+        ctx.fillRect(px + 6, py + 10, 12, 4);
+    } else if (t === 5 || (t === 9 && state.loop < 2) || (t === 10 && state.loop < 3) || (t === 12 && state.loop < 4)) {
+        const isBarrier = t === 9 || t === 10 || t === 12;
+        ctx.fillStyle = t === 12 ? '#881337' : t === 10 ? '#164e63' : t === 9 ? '#4c1d95' : '#312e81';
+        ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+        ctx.strokeStyle = t === 12 ? '#fb7185' : t === 10 ? '#38bdf8' : t === 9 ? '#c084fc' : '#6366f1';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(px + 1.5, py + 1.5, TILE_SIZE - 3, TILE_SIZE - 3);
+        ctx.fillStyle = isBarrier ? (t === 12 ? '#be123c' : t === 10 ? '#0e7490' : '#7e22ce') : '#4338ca';
+        ctx.fillRect(px + 4, py + 4, TILE_SIZE - 8, 5);
+    } else if (t === 6 || isGateOpen) {
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+        ctx.strokeStyle = '#334155';
+        ctx.strokeRect(px + 0.5, py + 0.5, TILE_SIZE - 1, TILE_SIZE - 1);
+        if (tx === 9 || tx === 10) {
+            ctx.fillStyle = t === 12 ? '#be123c' : t === 10 ? '#0284c7' : t === 9 ? '#6d28d9' : '#991b1b';
+            ctx.fillRect(px + 2, py, TILE_SIZE - 4, TILE_SIZE);
+            ctx.fillStyle = '#f59e0b';
+            ctx.fillRect(px + 2, py, 2, TILE_SIZE);
+            ctx.fillRect(px + TILE_SIZE - 4, py, 2, TILE_SIZE);
+        }
+    } else if (t === 7) {
+        ctx.fillStyle = '#0284c7';
+        ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+        ctx.fillStyle = '#38bdf8';
+        const wave = Math.sin(state.tick * 0.08 + tx + ty) * 2;
+        ctx.fillRect(px + 4 + wave, py + 6, 9, 2);
+        ctx.fillRect(px + 9 - wave, py + 16, 8, 2);
+        ctx.fillStyle = '#bae6fd';
+        if (ty > 0 && WORLD_MAP[ty - 1][tx] !== 7) ctx.fillRect(px, py, TILE_SIZE, 2);
+        if (tx > 0 && WORLD_MAP[ty][tx - 1] !== 7) ctx.fillRect(px, py, 2, TILE_SIZE);
+    } else if (t === 8) {
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(px + 10, py + 12, 4, 10);
+        ctx.fillStyle = '#d97706';
+        ctx.fillRect(px + 3, py + 3, 18, 11);
+        ctx.strokeStyle = '#451a03';
+        ctx.strokeRect(px + 3.5, py + 3.5, 17, 10);
+        ctx.fillStyle = '#fef3c7';
+        ctx.fillRect(px + 6, py + 6, 12, 2);
+        ctx.fillRect(px + 6, py + 10, 9, 2);
+    } else if (t === 11) {
+        const glow = Math.sin(state.tick * 0.12) * 0.25 + 0.75;
+        ctx.fillStyle = '#3b0764';
+        ctx.fillRect(px + 3, py + 6, 18, 15);
+        ctx.strokeStyle = '#c084fc';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(px + 3.5, py + 6.5, 17, 14);
+        ctx.fillStyle = `rgba(216, 180, 254, ${glow})`;
+        ctx.fillRect(px + 10, py + 2, 4, 10);
+        ctx.fillRect(px + 8, py + 5, 8, 4);
+    }
+}
+
+function drawCharacter(px, py, dir, hairCol, shirtCol, isPlayer = false, isMoving = false, moveProg = 0) {
+    const stride = isMoving ? Math.sin(moveProg * Math.PI * 2) : 0;
+    const bob = isMoving ? -Math.abs(Math.sin(moveProg * Math.PI)) * 2 : 0;
+
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.fillRect(px + 4, py + 19, 16, 4);
+
+    ctx.fillStyle = '#1e293b';
+    const leftLegY = py + 16 + (stride > 0.2 ? -2 : 0);
+    const rightLegY = py + 16 + (stride < -0.2 ? -2 : 0);
+    ctx.fillRect(px + 6, leftLegY, 4, 5);
+    ctx.fillRect(px + 14, rightLegY, 4, 5);
+
+    ctx.fillStyle = shirtCol;
+    ctx.fillRect(px + 5, py + 9 + bob, 14, 8);
+    ctx.fillStyle = isPlayer ? '#fef08a' : '#ffffff';
+    ctx.fillRect(px + 11, py + 10 + bob, 2, 6);
+
+    ctx.fillStyle = '#fed7aa';
+    const armSwing = Math.round(stride * 2);
+    ctx.fillRect(px + 3, py + 10 + bob - armSwing, 2, 5);
+    ctx.fillRect(px + 19, py + 10 + bob + armSwing, 2, 5);
+
+    ctx.fillStyle = '#fed7aa';
+    ctx.fillRect(px + 6, py + 2 + bob, 12, 8);
+
+    ctx.fillStyle = hairCol;
+    ctx.fillRect(px + 5, py + 1 + bob, 14, 4);
+    if (isPlayer) {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(px + 10, py + 2 + bob, 4, 2);
+        if (dir === 'down') {
+            ctx.fillStyle = '#991b1b';
+            ctx.fillRect(px + 6, py + 4 + bob, 12, 1);
+        }
+    }
+
+    ctx.fillStyle = '#0f172a';
+    if (dir === 'down') {
+        ctx.fillRect(px + 8, py + 6 + bob, 2, 2);
+        ctx.fillRect(px + 14, py + 6 + bob, 2, 2);
+    } else if (dir === 'left') {
+        ctx.fillRect(px + 7, py + 6 + bob, 2, 2);
+    } else if (dir === 'right') {
+        ctx.fillRect(px + 15, py + 6 + bob, 2, 2);
+    }
+}
+
+function drawOverworld() {
+    const camX = Math.max(0, Math.min(MAP_W * TILE_SIZE - 480, state.player.renderX * TILE_SIZE - 240 + TILE_SIZE / 2));
+    const camY = Math.max(0, Math.min(MAP_H * TILE_SIZE - 320, state.player.renderY * TILE_SIZE - 160 + TILE_SIZE / 2));
+
+    ctx.save();
+    ctx.translate(-Math.round(camX), -Math.round(camY));
+
+    for (let y = 0; y < MAP_H; y++) {
+        for (let x = 0; x < MAP_W; x++) {
+            drawTile(x, y, x * TILE_SIZE, y * TILE_SIZE);
+        }
+    }
+
+    NPCS.forEach(npc => {
+        drawCharacter(npc.x * TILE_SIZE, npc.y * TILE_SIZE, npc.dir, npc.color, npc.shirt, false);
+    });
+
+    const pRenderPx = Math.round(state.player.renderX * TILE_SIZE);
+    const pRenderPy = Math.round(state.player.renderY * TILE_SIZE);
+    drawCharacter(
+        pRenderPx,
+        pRenderPy,
+        state.player.dir,
+        '#dc2626',
+        '#2563eb',
+        true,
+        state.player.moving,
+        state.player.moveProgress
+    );
+
+    if (WORLD_MAP[state.player.y][state.player.x] === 3) {
+        const py = state.player.y;
+        const baseOverlay  = py <= 15 ? '#701a75' : py <= 31 ? '#1d4ed8' : py <= 47 ? '#9a3412' : '#15803d';
+        const bladeOverlay = py <= 15 ? '#d946ef' : py <= 31 ? '#38bdf8' : py <= 47 ? '#f97316' : '#22c55e';
+        ctx.fillStyle = baseOverlay;
+        ctx.fillRect(pRenderPx + 2, pRenderPy + 15, 20, 7);
+        ctx.fillStyle = bladeOverlay;
+        ctx.fillRect(pRenderPx + 4, pRenderPy + 13, 3, 8);
+        ctx.fillRect(pRenderPx + 11, pRenderPy + 13, 3, 8);
+        ctx.fillRect(pRenderPx + 17, pRenderPy + 13, 3, 8);
+    }
+
+    ctx.restore();
+
+    if (state.player.y <= 15) {
+        const gType = getGymType();
+        ctx.fillStyle = 'rgba(217, 70, 239, 0.14)';
+        ctx.fillRect(0, 0, 480, 320);
+
+        ctx.fillStyle = '#f5d0fe';
+        for (let i = 0; i < 16; i++) {
+            const vx = (i * 83 + Math.sin(state.tick * 0.05 + i) * 24 + 480) % 480;
+            const vy = (i * 59 - state.tick * 0.9 + 3200) % 320;
+            ctx.fillRect(vx, vy, 2, 2);
+        }
+
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+        ctx.fillRect(8, 8, 255, 22);
+        ctx.fillStyle = '#e879f9';
+        ctx.font = 'bold 10px Inter, sans-serif';
+        ctx.fillText(`🌀 CHRONO VOID (Lv.30-35) • ${TYPES[gType].icon} ${gType}`, 14, 23);
+    } else if (state.player.y <= 31) {
+        const gType = getGymType();
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
+        ctx.fillRect(0, 0, 480, 320);
+
+        ctx.fillStyle = '#e0f2fe';
+        for (let i = 0; i < 14; i++) {
+            const mx = (i * 73 + Math.sin(state.tick * 0.03 + i) * 20 + 480) % 480;
+            const my = (i * 53 - state.tick * 0.6 + 3200) % 320;
+            ctx.fillRect(mx, my, 2, 2);
+        }
+
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+        ctx.fillRect(8, 8, 255, 22);
+        ctx.fillStyle = '#38bdf8';
+        ctx.font = 'bold 10px Inter, sans-serif';
+        ctx.fillText(`💎 ASTRAL BASIN (Lv.20-25) • ${TYPES[gType].icon} ${gType}`, 14, 23);
+    } else if (state.player.y <= 47) {
+        const gType = getGymType();
+        ctx.fillStyle = 'rgba(249, 115, 22, 0.15)';
+        ctx.fillRect(0, 0, 480, 320);
+
+        ctx.fillStyle = '#fb923c';
+        for (let i = 0; i < 14; i++) {
+            const ex = (i * 89 + Math.cos(state.tick * 0.05 + i) * 18 + 480) % 480;
+            const ey = (i * 61 - state.tick * 1.1 + 3200) % 320;
+            ctx.fillRect(ex, ey, 2, 3);
+        }
+
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+        ctx.fillRect(8, 8, 255, 22);
+        ctx.fillStyle = '#fb923c';
+        ctx.font = 'bold 10px Inter, sans-serif';
+        ctx.fillText(`🌋 MAGMA RIFT (Lv.10-15) • ${TYPES[gType].icon} ${gType}`, 14, 23);
+    } else if (state.player.y <= 64) {
+        const gType = getGymType();
+        ctx.fillStyle = TYPES[gType].tint;
+        ctx.fillRect(0, 0, 480, 320);
+
+        ctx.fillStyle = '#bbf7d0';
+        for (let i = 0; i < 10; i++) {
+            const px = (i * 97 + state.tick * 0.5) % 480;
+            const py = (i * 67 + Math.sin(state.tick * 0.04 + i) * 15 + 320) % 320;
+            ctx.fillRect(px, py, 3, 2);
+        }
+
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+        ctx.fillRect(8, 8, 250, 22);
+        ctx.fillStyle = '#4ade80';
+        ctx.font = 'bold 10px Inter, sans-serif';
+        ctx.fillText(`🌿 VERDANT MEADOW (Lv.1-5) • ${TYPES[gType].icon} ${gType}`, 14, 23);
+    } else {
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+        ctx.fillRect(8, 8, 145, 22);
+        ctx.fillStyle = '#a5b4fc';
+        ctx.font = 'bold 10px Inter, sans-serif';
+        ctx.fillText(`🏛️ CHRONO SANCTUARY`, 14, 23);
+    }
+}
+
+function drawBattle() {
+    const b = state.battle;
+    if (!b) return;
+    const pMon = state.party[b.playerIdx];
+    const eMon = b.enemyTeam[b.enemyIdx];
+    if (!pMon || !eMon) return;
+
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, 210);
+    if (b.isGym) {
+        skyGrad.addColorStop(0, '#1e1b4b');
+        skyGrad.addColorStop(1, '#312e81');
+    } else {
+        skyGrad.addColorStop(0, '#0284c7');
+        skyGrad.addColorStop(1, '#bae6fd');
+    }
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, 480, 212);
+
+    ctx.fillStyle = b.isGym ? '#334155' : '#4ade80';
+    ctx.fillRect(0, 148, 480, 66);
+
+    ctx.fillStyle = b.isGym ? '#1e293b' : '#16a34a';
+    ctx.beginPath();
+    ctx.ellipse(355, 114, 68, 18, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.ellipse(122, 200, 78, 22, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    const eBob = Math.round(Math.sin(state.tick * 0.08) * 1.5);
+    const pBob = Math.round(Math.sin(state.tick * 0.08 + Math.PI) * 1.5);
+
+    const eShake = b.animShakeEnemy > 0 ? (b.animShakeEnemy % 2 === 0 ? -5 : 5) : 0;
+    const eStage = eMon.loopStage || 1;
+    const eSize = 72 + (eStage - 1) * 4;
+    const eSprite = getCreatureCanvas(eMon.speciesId, eMon.isEcho, eStage);
+    ctx.drawImage(eSprite, Math.round(355 - eSize / 2) + eShake, Math.round(120 - eSize) + eBob, eSize, eSize);
+
+    const pShake = b.animShakePlayer > 0 ? (b.animShakePlayer % 2 === 0 ? -5 : 5) : 0;
+    const pStage = pMon.loopStage || 1;
+    const pSize = 78 + (pStage - 1) * 4;
+    const pSprite = getCreatureCanvas(pMon.speciesId, false, pStage);
+    ctx.drawImage(pSprite, Math.round(122 - pSize / 2) + pShake, Math.round(212 - pSize) + pBob, pSize, pSize);
+
+    // Enemy Status Box
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+    ctx.strokeStyle = eMon.isEcho ? '#c084fc' : '#64748b';
+    ctx.lineWidth = 2;
+    ctx.fillRect(14, 14, 212, 52);
+    ctx.strokeRect(14, 14, 212, 52);
+
+    ctx.fillStyle = eMon.isEcho ? '#e879f9' : '#f8fafc';
+    ctx.font = 'bold 11px Inter, sans-serif';
+    ctx.fillText(`${eMon.isEcho ? '⚡ECHO ' : ''}${eMon.name}`, 22, 31);
+    ctx.fillStyle = '#fbbf24';
+    ctx.fillText(`Lv.${eMon.level}`, 182, 31);
+
+    const eHpPct = Math.max(0, eMon.hp / eMon.maxHp);
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(22, 39, 192, 8);
+    ctx.fillStyle = eHpPct > 0.5 ? '#22c55e' : eHpPct > 0.2 ? '#f59e0b' : '#ef4444';
+    ctx.fillRect(22, 39, Math.round(192 * eHpPct), 8);
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '10px Inter, sans-serif';
+    const teamCountTag = b.isGym ? ` [${b.enemyIdx + 1}/${b.enemyTeam.length}]` : '';
+    ctx.fillText(`${TYPES[eMon.type].icon} ${eMon.type} • Stg ${eStage}/10 • HP ${eMon.hp}/${eMon.maxHp}${teamCountTag}`, 22, 60);
+
+    // Player Status Box
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+    ctx.strokeStyle = '#818cf8';
+    ctx.fillRect(248, 136, 218, 66);
+    ctx.strokeRect(248, 136, 218, 66);
+
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 11px Inter, sans-serif';
+    ctx.fillText(`${pMon.name}`, 258, 153);
+    ctx.fillStyle = '#fbbf24';
+    ctx.fillText(`Lv.${pMon.level}`, 422, 153);
+
+    const pHpPct = Math.max(0, pMon.hp / pMon.maxHp);
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(258, 160, 196, 8);
+    ctx.fillStyle = pHpPct > 0.5 ? '#22c55e' : pHpPct > 0.2 ? '#f59e0b' : '#ef4444';
+    ctx.fillRect(258, 160, Math.round(196 * pHpPct), 8);
+
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = '10px Inter, sans-serif';
+    const legacyPct = Math.round((pMon.legacyMult - 1) * 100);
+    ctx.fillText(`HP ${pMon.hp}/${pMon.maxHp} • Stg ${pStage}/10${legacyPct > 0 ? ` (+${legacyPct}%)` : ''}`, 258, 181);
+
+    const xpPct = Math.min(1, pMon.xp / pMon.nextXp);
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(258, 189, 196, 4);
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(258, 189, Math.round(196 * xpPct), 4);
+
+    // Bottom Battle Command / Message Box
+    ctx.fillStyle = '#0f172a';
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 3;
+    ctx.fillRect(6, 214, 468, 100);
+    ctx.strokeRect(6, 214, 468, 100);
+
+    if (b.phase === 'message') {
+        drawWrappedText(b.msgQueue[0] || '', 22, 242, 435, 20, '#f8fafc', 'bold 13px Inter, sans-serif');
+        ctx.fillStyle = '#fbbf24';
+        ctx.font = 'bold 11px Inter, sans-serif';
+        ctx.fillText('▼ PRESS A / SPACE', 345, 302);
+    } else if (b.phase === 'menu') {
+        ctx.fillStyle = '#cbd5e1';
+        ctx.font = 'bold 13px Inter, sans-serif';
+        ctx.fillText(`What will ${pMon.name} do?`, 22, 244);
+
+        const catchPct = Math.round(getCatchChance(eMon) * 100);
+        const catchLabel = b.isGym ? '🔮 CATCH (N/A)' : `🔮 CATCH (${catchPct}%)`;
+        const opts = ['⚔️ FIGHT', catchLabel, '🔄 SQUAD', '🏃 RUN'];
+        opts.forEach((label, i) => {
+            const ox = 232 + (i % 2) * 104;
+            const oy = 244 + Math.floor(i / 2) * 34;
+            const selected = b.cursor === i;
+            ctx.fillStyle = selected ? '#fbbf24' : '#f8fafc';
+            ctx.font = selected ? 'bold 12px Inter, sans-serif' : '600 12px Inter, sans-serif';
+            ctx.fillText(`${selected ? '▶ ' : '   '}${label}`, ox, oy);
+        });
+    } else if (b.phase === 'moves') {
+        pMon.moves.forEach((mId, i) => {
+            const mv = MOVES[mId];
+            const mx = 20 + (i % 2) * 225;
+            const my = 244 + Math.floor(i / 2) * 34;
+            const selected = b.cursor === i;
+            const eff = getTypeMult(mv.type, eMon.type);
+            const effTag = eff > 1 ? ' ★2x' : eff < 1 ? ' ½x' : '';
+
+            ctx.fillStyle = selected ? '#fbbf24' : '#f8fafc';
+            ctx.font = 'bold 12px Inter, sans-serif';
+            ctx.fillText(`${selected ? '▶ ' : '  '}${mv.name}`, mx, my);
+
+            ctx.fillStyle = TYPES[mv.type].color;
+            ctx.font = 'bold 10px Inter, sans-serif';
+            ctx.fillText(`${mv.type}${effTag}`, mx + 128, my);
+        });
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '10px Inter, sans-serif';
+        ctx.fillText('[B / X] Back', 395, 304);
+    } else if (b.phase === 'squad') {
+        const count = state.party.length;
+        const gap = 6;
+        const totalW = 448;
+        const w = Math.floor((totalW - gap * (count - 1)) / count);
+        const h = 64;
+        state.party.forEach((mon, i) => {
+            const sx = 16 + i * (w + gap);
+            const sy = 224;
+            const selected = b.cursor === i;
+            const isActive = i === b.playerIdx;
+            const isFainted = mon.hp <= 0;
+
+            ctx.fillStyle = selected ? '#1e1b4b' : '#1e293b';
+            ctx.strokeStyle = selected ? '#fbbf24' : isActive ? '#38bdf8' : '#475569';
+            ctx.lineWidth = selected ? 2 : 1;
+            ctx.fillRect(sx, sy, w, h);
+            ctx.strokeRect(sx, sy, w, h);
+
+            ctx.fillStyle = isFainted ? '#64748b' : selected ? '#fbbf24' : '#f8fafc';
+            ctx.font = 'bold 9px Inter, sans-serif';
+            ctx.fillText(`${selected ? '▶' : ''}${mon.name.slice(0, count >= 4 ? 7 : 9)} L${mon.level}`, sx + 5, sy + 15);
+            ctx.fillText(`${TYPES[mon.type].icon} ${mon.type} • S${mon.loopStage || 1}`, sx + 6, sy + 29);
+
+            const hpPct = Math.max(0, mon.hp / mon.maxHp);
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(sx + 6, sy + 36, w - 12, 6);
+            ctx.fillStyle = isFainted ? '#475569' : hpPct > 0.5 ? '#22c55e' : hpPct > 0.2 ? '#f59e0b' : '#ef4444';
+            ctx.fillRect(sx + 6, sy + 36, Math.round((w - 12) * hpPct), 6);
+
+            ctx.fillStyle = isActive ? '#38bdf8' : isFainted ? '#f43f5e' : '#cbd5e1';
+            ctx.font = 'bold 9px Inter, sans-serif';
+            const statusTxt = isActive ? 'IN BATTLE' : isFainted ? 'FAINTED' : `HP ${mon.hp}/${mon.maxHp}`;
+            ctx.fillText(statusTxt, sx + 6, sy + 56);
+        });
+
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '10px Inter, sans-serif';
+        ctx.fillText('[◀/▶] Pick • [A] Send Out • [B] Back', 245, 304);
+    }
+}
+
+function drawDialogueBox() {
+    if (state.mode !== 'dialogue' || state.dialogueQueue.length === 0) return;
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.96)';
+    ctx.strokeStyle = '#f8fafc';
+    ctx.lineWidth = 3;
+    ctx.fillRect(12, 218, 456, 92);
+    ctx.strokeRect(12, 218, 456, 92);
+
+    drawWrappedText(state.dialogueQueue[0], 26, 244, 428, 19, '#f8fafc', 'bold 12px Inter, sans-serif');
+
+    ctx.fillStyle = '#fbbf24';
+    ctx.font = 'bold 10px Inter, sans-serif';
+    ctx.fillText('▼ [A / SPACE]', 375, 299);
+}
+
+function drawWrappedText(text, x, y, maxWidth, lineHeight, color, font) {
+    ctx.fillStyle = color;
+    ctx.font = font;
+    const words = text.split(' ');
+    let line = '';
+    let curY = y;
+    for (let n = 0; n < words.length; n++) {
+        const testLine = line + words[n] + ' ';
+        if (ctx.measureText(testLine).width > maxWidth && n > 0) {
+            ctx.fillText(line, x, curY);
+            line = words[n] + ' ';
+            curY += lineHeight;
+        } else {
+            line = testLine;
+        }
+    }
+    ctx.fillText(line, x, curY);
+}
+
+function gameLoop() {
+    state.tick += 1;
+    updatePlayerWalk();
+
+    if (state.battle) {
+        if (state.battle.animShakeEnemy > 0) state.battle.animShakeEnemy -= 1;
+        if (state.battle.animShakePlayer > 0) state.battle.animShakePlayer -= 1;
+        drawBattle();
+    } else {
+        drawOverworld();
+        if (state.mode === 'dialogue') drawDialogueBox();
+    }
+
+    requestAnimationFrame(gameLoop);
+}
+
+// ============================================================================
+// 8. KEYBOARD & TOUCH CONTROLS (With Hold-to-Auto-Press A)
+// ============================================================================
+function handleInput(action) {
+    Sound.init();
+
+    if (state.mode === 'overlay') {
+        if (action === 'b' && state.party.length > 0) window.closeOverlay();
+        return;
+    }
+
+    if (state.mode === 'dialogue') {
+        if (action === 'a' || action === 'b') advanceDialogue();
+        return;
+    }
+
+    if (state.mode === 'battle') {
+        const b = state.battle;
+        if (b.phase === 'message') {
+            if (action === 'a' || action === 'b') advanceBattleMsg();
+            return;
+        }
+
+        if (b.phase === 'menu') {
+            if (action === 'left' || action === 'right') b.cursor ^= 1;
+            if (action === 'up' || action === 'down') b.cursor ^= 2;
+            if (action === 'a') {
+                Sound.blip();
+                if (b.cursor === 0) {
+                    const pMon = state.party[b.playerIdx];
+                    b.phase = 'moves';
+                    b.cursor = Math.min(pMon.lastMoveIdx || 0, pMon.moves.length - 1);
+                }
+                else if (b.cursor === 1) attemptCapture();
+                else if (b.cursor === 2) switchBattleCreature();
+                else if (b.cursor === 3) attemptRun();
+            }
+            return;
+        }
+
+        if (b.phase === 'moves') {
+            const pMon = state.party[b.playerIdx];
+            if (action === 'b') { Sound.blip(); b.phase = 'menu'; b.cursor = 0; return; }
+            if (action === 'left' || action === 'right') {
+                const next = b.cursor ^ 1;
+                if (next < pMon.moves.length) b.cursor = next;
+            }
+            if (action === 'up' || action === 'down') {
+                const next = b.cursor ^ 2;
+                if (next < pMon.moves.length) b.cursor = next;
+            }
+            if (action === 'a') executePlayerMove(b.cursor);
+            return;
+        }
+
+        if (b.phase === 'squad') {
+            if (action === 'b') { Sound.blip(); b.phase = 'menu'; b.cursor = 2; return; }
+            if (action === 'left' || action === 'up') {
+                Sound.blip();
+                b.cursor = (b.cursor - 1 + state.party.length) % state.party.length;
+            }
+            if (action === 'right' || action === 'down') {
+                Sound.blip();
+                b.cursor = (b.cursor + 1) % state.party.length;
+            }
+            if (action === 'a') confirmBattleSwitch(b.cursor);
+            return;
+        }
+    }
+
+    if (state.mode === 'overworld') {
+        if (['up', 'down', 'left', 'right'].includes(action)) startStep(action);
+        else if (action === 'a') interactFront();
+        else if (action === 'p') window.openPartyOverlay();
+    }
+}
+
+window.addEventListener('keydown', (e) => {
+    const k = e.key.toLowerCase();
+    const dirMap = { arrowup: 'up', w: 'up', arrowdown: 'down', s: 'down', arrowleft: 'left', a: 'left', arrowright: 'right', d: 'right' };
+    if (dirMap[k]) {
+        e.preventDefault();
+        if (state.mode === 'overworld') setDirHeld(dirMap[k], true);
+        else handleInput(dirMap[k]);
+        return;
+    }
+    if ([' ', 'enter', 'z'].includes(k)) { e.preventDefault(); handleInput('a'); }
+    else if (['x', 'escape', 'backspace'].includes(k)) { e.preventDefault(); handleInput('b'); }
+    else if (k === 'p') { e.preventDefault(); handleInput('p'); }
+});
+
+window.addEventListener('keyup', (e) => {
+    const k = e.key.toLowerCase();
+    const dirMap = { arrowup: 'up', w: 'up', arrowdown: 'down', s: 'down', arrowleft: 'left', a: 'left', arrowright: 'right', d: 'right' };
+    if (dirMap[k]) setDirHeld(dirMap[k], false);
+});
+
+const padMap = { 'pad-up': 'up', 'pad-down': 'down', 'pad-left': 'left', 'pad-right': 'right' };
+Object.entries(padMap).forEach(([id, act]) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const press = (e) => {
+        e.preventDefault();
+        el.classList.add('pressed');
+        if (state.mode === 'overworld') setDirHeld(act, true);
+        else handleInput(act);
+    };
+    const release = () => {
+        el.classList.remove('pressed');
+        setDirHeld(act, false);
+    };
+    el.addEventListener('touchstart', press, { passive: false });
+    el.addEventListener('mousedown', press);
+    el.addEventListener('touchend', release);
+    el.addEventListener('touchcancel', release);
+    el.addEventListener('mouseup', release);
+    el.addEventListener('mouseleave', release);
+});
+
+const btnMap = { 'btn-a': 'a', 'btn-b': 'b' };
+let holdAStartTimer = null;
+let holdAInterval = null;
+
+function stopHoldA() {
+    if (holdAStartTimer) { clearTimeout(holdAStartTimer); holdAStartTimer = null; }
+    if (holdAInterval) { clearInterval(holdAInterval); holdAInterval = null; }
+}
+
+Object.entries(btnMap).forEach(([id, act]) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const trigger = (e) => {
+        e.preventDefault();
+        el.classList.add('pressed');
+        handleInput(act);
+        if (act === 'a') {
+            stopHoldA();
+            holdAStartTimer = setTimeout(() => {
+                holdAInterval = setInterval(() => {
+                    if (state.mode === 'dialogue' || state.mode === 'battle') {
+                        handleInput('a');
+                    }
+                }, 130);
+            }, 260);
+        }
+    };
+    const release = () => {
+        el.classList.remove('pressed');
+        if (act === 'a') stopHoldA();
+    };
+    el.addEventListener('touchstart', trigger, { passive: false });
+    el.addEventListener('mousedown', trigger);
+    el.addEventListener('touchend', release);
+    el.addEventListener('touchcancel', release);
+    el.addEventListener('mouseup', release);
+    el.addEventListener('mouseleave', release);
+});
+
+// ============================================================================
+// 9. INITIALIZE GAME ON WINDOW LOAD
+// ============================================================================
+window.onload = function() {
+    updateHUD();
+    showStarterOverlay();
+    requestAnimationFrame(gameLoop);
+};
+</script>
+</body>
+</html>
